@@ -140,6 +140,58 @@ login, no real money, no credentials). Plus the 100-feature expansion
 - **Restart:** restart the `NexusHoodRallyDev` task (or `npm start`) — the server
   starts the agent scanner and the live SSE cycle on boot.
 
+## v4 — Free data stack (branch `gizmo/free-data-stack-v4`, stacked on v3)
+
+The fragile keyless scraping is replaced with proper **free** APIs
+(`server/freefeeds.js`). Honest labelling is unchanged: every quote names its
+source, and the Data Freshness Centre tracks each feed separately.
+
+- **Crypto quote priority: Coinbase → Kraken → Alpaca (if keyed) → CoinGecko.**
+  Coinbase Exchange's public API is keyless and is now the primary crypto
+  source (REST stats + an optional websocket ticker using Node's built-in
+  WebSocket, REST polling as fallback); Kraken's public API (keyless, bulk
+  tickers, XBT→BTC / XDG→DOGE pair mapping) is second; CoinGecko stays the
+  discovery / market-cap / metadata source and the fallback. Crypto history
+  comes from Coinbase candles first, CoinGecko second. Coins Coinbase doesn't
+  list fall through automatically — nothing is invented for them.
+- **Stocks: Alpaca is primary when keyed.** With free Alpaca Basic keys in
+  `.env`, stock quotes/bars come from Alpaca (`feed=iex`, history back to
+  2016) ahead of Yahoo; without keys the module is cleanly inactive, Yahoo
+  stays primary, and the Freshness Centre says "Alpaca: not configured".
+- **CoinGecko demo key** — `COINGECKO_API_KEY` in `.env` is sent as the
+  `x-cg-demo-api-key` header (higher rate limits); anonymous still works.
+- **FRED** — with a free `FRED_API_KEY`, the Economic panel serves real latest
+  values (Federal Funds rate, CPI, unemployment, 10Y Treasury yield) labelled
+  FRED with observation dates. No key → the honest placeholder stays and names
+  the free-key option.
+
+### Free data stack setup (Jeff's steps — the only manual part)
+
+Keys are **free** and live **only** in the `.env` file on the MSI
+(`C:\dev\repos\Nexus-Hood-Rally\.env`). `.env` is git-ignored — **never commit
+a key**. Coinbase and Kraken need no key at all and work out of the box.
+
+1. **Alpaca (stocks, primary)** — create a free account at
+   https://alpaca.markets → log in → API keys are in the dashboard
+   (paper-trading account → "API Keys" → Generate). Add to `.env`:
+   `ALPACA_API_KEY_ID=...` and `ALPACA_API_SECRET_KEY=...`
+   (the `APCA_API_KEY_ID` / `APCA_API_SECRET_KEY` names are also accepted).
+   We only ever call Alpaca's **market-data** API — never its trading API.
+2. **CoinGecko demo key (crypto fallback, higher limits)** — free account at
+   https://www.coingecko.com/en/api → Dashboard → create a Demo API key.
+   Add: `COINGECKO_API_KEY=...`
+3. **FRED (economic indicators)** — free key at
+   https://fred.stlouisfed.org (My Account → API Keys → request key).
+   Add: `FRED_API_KEY=...`
+4. Restart the `NexusHoodRallyDev` task (or `npm start`). Open the Data
+   Freshness Centre: Coinbase/Kraken should show OK, Alpaca/FRED should flip
+   from "not configured" to configured once their keys are in place.
+
+Tests: `test/freefeeds.js` covers every new parser against fixtures
+(Coinbase/Kraken fixtures are real payloads captured 2026-12-26; Alpaca/FRED
+fixtures are labelled samples in the documented shapes, since those APIs are
+keyed) and both keyed/unkeyed config states. It runs as part of `npm run smoke`.
+
 ## A note on the universe
 
 `data/robinhood-universe.json` seeds the Robinhood-tradable universe (crypto via Robinhood Crypto; a watch seed list of Robinhood-listed low-priced stocks/ETFs). The under-$0.05 filter is applied **at scan time**. Listed stocks under $0.05 are rare on Robinhood because of exchange listing minimums (typically a $1 minimum bid), so the climbers board is expected to be **crypto-heavy**. That is transparency, not a bug.

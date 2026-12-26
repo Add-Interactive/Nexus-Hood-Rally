@@ -716,7 +716,11 @@ async function renderResearch() {
     } else if (rtab === 'ipo') {
       body.innerHTML = honest(await apiJ('/api/market/ipo-calendar'));
     } else if (rtab === 'econ') {
-      body.innerHTML = honest(await apiJ('/api/market/economic-calendar'));
+      const e = await apiJ('/api/market/economic-calendar');
+      body.innerHTML = (e.available && Array.isArray(e.series))
+        ? `<div class="w-sub">Source: ${esc(e.source)} · latest published values (not a forward events calendar)</div>` +
+          e.series.map(s => `<div class="mini-row"><span>${esc(s.label)} (${esc(s.id)})</span><span>${s.value} ${esc(s.units || '')} · ${esc(s.date)}</span></div>`).join('')
+        : honest({ feature: 'Economic indicators', reason: e.reason });
     } else if (rtab === 'supply') {
       const meta = state.selected;
       if (meta.type !== 'crypto') { body.innerHTML = '<div class="w-sub">Supply/ATH block applies to crypto. This is a stock — see Div/Splits and SEC tabs.</div>'; return; }

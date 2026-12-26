@@ -47,6 +47,10 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       require('child_process').execFileSync(process.execPath, [require('path').join(__dirname, 'fill-engine.js')], { stdio: 'inherit' });
       ok('fill-engine direct tests (stubbed prices, see above)', true);
     } catch { ok('fill-engine direct tests (stubbed prices)', false); }
+    try {
+      require('child_process').execFileSync(process.execPath, [require('path').join(__dirname, 'freefeeds.js')], { stdio: 'inherit' });
+      ok('free-feeds direct tests (fixture parsers/config, see above)', true);
+    } catch { ok('free-feeds direct tests (fixture parsers/config)', false); }
 
 
     const status = await j('/api/status');
@@ -308,6 +312,38 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     if (importedPair) {
       const note = await j(`/api/trades/${importedPair.exitTradeId}/note`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ note: 'smoke journal note', tags: ['FOMO'] }) });
       ok('journal note + mistake tag save', note.body.ok === true);
+    }
+
+    /* ================= v4 free data stack ================= */
+    const fresh4 = await j('/api/freshness');
+    ok('freshness centre shows each v4 feed separately (coinbase/kraken/alpaca/fred)',
+      ['coinbase', 'kraken', 'alpaca', 'fred'].every(k => k in (fresh4.body.feeds || {})),
+      `(${Object.keys(fresh4.body.feeds || {}).join(', ')})`);
+    ok('alpaca health is an honest configured flag + note',
+      typeof fresh4.body.feeds.alpaca.configured === 'boolean' && typeof fresh4.body.feeds.alpaca.note === 'string' && fresh4.body.feeds.alpaca.note.length > 10,
+      fresh4.body.feeds.alpaca.configured ? '(configured)' : '(not configured — Yahoo primary)');
+    const btcQ = await j('/api/quote/BTC');
+    if (btcQ.status === 200 && btcQ.body.price > 0) {
+      ok('live BTC quote carries a stack source label', ['Coinbase', 'Kraken', 'Alpaca', 'CoinGecko'].some(s => String(btcQ.body.source).includes(s)), `(${btcQ.body.price} via ${btcQ.body.source})`);
+    } else warn('BTC quote unavailable from here', `status=${btcQ.status}`);
+    const freshAfter = await j('/api/freshness');
+    if (freshAfter.body.feeds.coinbase.ok === true || freshAfter.body.feeds.kraken.ok === true) {
+      ok('at least one keyless crypto feed (Coinbase/Kraken) verified live', true,
+        `(coinbase ok=${freshAfter.body.feeds.coinbase.ok}, kraken ok=${freshAfter.body.feeds.kraken.ok})`);
+    } else warn('Coinbase + Kraken both unreachable from here', `coinbase=${freshAfter.body.feeds.coinbase.lastError} kraken=${freshAfter.body.feeds.kraken.lastError}`);
+    const btcHist = await j('/api/history/BTC?days=30');
+    if (btcHist.status === 200 && btcHist.body.prices?.length > 5) {
+      ok('BTC 30d history returns with a source label', typeof btcHist.body.source === 'string', `(${btcHist.body.prices.length} points via ${btcHist.body.source})`);
+      if (String(btcHist.body.source).includes('Coinbase')) ok('BTC history served by Coinbase candles (priority #1)', true);
+      else warn('BTC history fell back past Coinbase', `via ${btcHist.body.source}`);
+    } else warn('BTC history unavailable from here', `status=${btcHist.status}`);
+    const econ = await j('/api/market/economic');
+    if (econ.body.configured) {
+      ok('FRED configured -> real indicator series', econ.body.available === true && Array.isArray(econ.body.series) && econ.body.series.length >= 1, `(${econ.body.series?.length || 0} series)`);
+    } else {
+      ok('FRED not configured -> honest state naming the free key', econ.body.available === false && /FRED_API_KEY/.test(econ.body.reason || ''));
+      const econCal = await j('/api/market/economic-calendar');
+      ok('economic-calendar endpoint stays the honest placeholder without a FRED key', econCal.body.available === false && /FRED/i.test(econCal.body.reason || ''));
     }
 
     const alerts = await j('/api/alerts');

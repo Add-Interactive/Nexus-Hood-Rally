@@ -1,11 +1,19 @@
 'use strict';
 /**
- * Live market-data feeds. Keyless, real data only — never fabricated.
- *  - Crypto: CoinGecko public API (markets, market_chart, ohlc)
- *  - Stocks: Yahoo Finance chart API (query1.finance.yahoo.com), Stooq CSV as fallback quote
- * Responses are cached; feed health is tracked so the UI can mark data STALE honestly.
+ * Live market-data feeds. Real data only — never fabricated.
+ *  v4 free data stack (see server/freefeeds.js):
+ *  - Crypto quote priority: Coinbase Exchange (keyless) -> Kraken (keyless)
+ *    -> Alpaca crypto (only when free keys are configured) -> CoinGecko.
+ *    CoinGecko remains the discovery / market-cap / metadata source and the
+ *    bulk-markets base; Coinbase/Kraken overlay live prices on top of it.
+ *  - Crypto history: Coinbase candles first, CoinGecko fallback.
+ *  - Stocks: Alpaca (free Basic keys, feed=iex) is PRIMARY when configured;
+ *    Yahoo Finance chart API otherwise / as fallback, Stooq CSV last resort.
+ * Responses are cached; feed health is tracked per feed so the UI can mark
+ * data STALE honestly.
  */
 const universe = require('../data/robinhood-universe.json');
+const freefeeds = require('./freefeeds');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
 const cache = new Map(); // key -> { ts, ttl, data }
@@ -14,6 +22,9 @@ const feedHealth = {
   yahoo: { ok: null, lastOk: null, lastError: null },
   stooq: { ok: null, lastOk: null, lastError: null },
 };
+// Merge the v4 feeds' health objects by reference so the Freshness Centre
+// shows each feed (coinbase / kraken / alpaca / fred) separately.
+for (const k of Object.keys(freefeeds.health)) feedHealth[k] = freefeeds.health[k];
 
 function cacheGet(key) {
   const hit = cache.get(key);
@@ -26,7 +37,11 @@ async function fetchJson(url, feed, timeoutMs = 15000) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: ctrl.signal });
+    const headers = { 'User-Agent': UA, Accept: 'application/json' };
+    // CoinGecko demo key (free) — sent only to CoinGecko, only when configured.
+    const cgKey = url.includes('api.coingecko.com') ? freefeeds.coingeckoKey() : null;
+    if (cgKey) headers['x-cg-demo-api-key'] = cgKey;
+    const res = await fetch(url, { headers, signal: ctrl.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     if (feedHealth[feed]) { feedHealth[feed].ok = true; feedHealth[feed].lastOk = Date.now(); feedHealth[feed].lastError = null; }
@@ -53,29 +68,70 @@ function universeList() {
   ];
 }
 
-/** One CoinGecko markets call for the whole crypto universe (cached 60s). */
+/**
+ * Crypto markets for the whole universe (cached 60s).
+ * CoinGecko is the base (discovery, 7d/30d changes, market cap, metadata);
+ * live prices are then overlaid in feed-priority order — Kraken first, then
+ * Coinbase on top (Coinbase -> Kraken -> CoinGecko) — so each row's `source`
+ * names the feed its live price actually came from. If CoinGecko is down,
+ * rows are built from Coinbase/Kraken alone with the CoinGecko-only fields
+ * honestly null.
+ */
 async function cryptoMarkets() {
   const key = 'cg:markets';
   const hit = cacheGet(key);
   if (hit) return hit;
-  const ids = universe.crypto.map(c => c.coingeckoId).join(',');
-  const url = `https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=${encodeURIComponent(ids)}&price_change_percentage=24h,7d,30d&precision=full`;
-  const rows = await fetchJson(url, 'coingecko');
-  const byId = new Map(rows.map(r => [r.id, r]));
-  const out = universe.crypto.map(c => {
-    const r = byId.get(c.coingeckoId);
-    if (!r) return null;
-    return {
-      symbol: c.symbol, name: c.name, type: 'crypto', source: 'CoinGecko',
-      price: r.current_price,
-      pct24h: r.price_change_percentage_24h_in_currency ?? r.price_change_percentage_24h,
-      pct7d: r.price_change_percentage_7d_in_currency,
-      pct30d: r.price_change_percentage_30d_in_currency,
-      volume24h: r.total_volume, marketCap: r.market_cap,
-      high24h: r.high_24h, low24h: r.low_24h,
-      asOf: Date.now(),
-    };
-  }).filter(Boolean);
+  const symbols = universe.crypto.map(c => c.symbol);
+  let out = [];
+  try {
+    const ids = universe.crypto.map(c => c.coingeckoId).join(',');
+    const url = `https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=${encodeURIComponent(ids)}&price_change_percentage=24h,7d,30d&precision=full`;
+    const rows = await fetchJson(url, 'coingecko');
+    const byId = new Map(rows.map(r => [r.id, r]));
+    out = universe.crypto.map(c => {
+      const r = byId.get(c.coingeckoId);
+      if (!r) return null;
+      return {
+        symbol: c.symbol, name: c.name, type: 'crypto', source: 'CoinGecko',
+        price: r.current_price,
+        pct24h: r.price_change_percentage_24h_in_currency ?? r.price_change_percentage_24h,
+        pct7d: r.price_change_percentage_7d_in_currency,
+        pct30d: r.price_change_percentage_30d_in_currency,
+        volume24h: r.total_volume, marketCap: r.market_cap,
+        high24h: r.high_24h, low24h: r.low_24h,
+        asOf: Date.now(),
+      };
+    }).filter(Boolean);
+  } catch (err) {
+    if (!out.length) out = []; // overlay below may still produce rows; if not, rethrow happens via the empty check
+    var cgError = err;
+  }
+  // Live-price overlay: Kraken (bulk) first, Coinbase (top priority) last.
+  const overlay = async (fn) => {
+    try {
+      const quotes = await fn(symbols);
+      for (const q of quotes.values()) {
+        const row = out.find(r => r.symbol === q.symbol);
+        if (row) {
+          row.price = q.price; row.source = q.source; row.asOf = q.asOf;
+          if (q.pct24h != null) row.pct24h = q.pct24h;
+          if (q.volume24h != null) row.volume24h = q.volume24h;
+          if (q.high24h != null) row.high24h = q.high24h;
+          if (q.low24h != null) row.low24h = q.low24h;
+        } else {
+          const meta = cryptoBySymbol.get(q.symbol);
+          out.push({
+            symbol: q.symbol, name: q.name || (meta && meta.name) || q.symbol, type: 'crypto', source: q.source,
+            price: q.price, pct24h: q.pct24h, pct7d: null, pct30d: null,
+            volume24h: q.volume24h, marketCap: null, high24h: q.high24h, low24h: q.low24h, asOf: q.asOf,
+          });
+        }
+      }
+    } catch { /* a failed overlay leaves the base rows untouched */ }
+  };
+  await overlay(freefeeds.krakenQuotes);
+  await overlay(freefeeds.coinbaseQuotes);
+  if (!out.length && cgError) throw cgError;
   return cacheSet(key, 60_000, out);
 }
 
@@ -157,11 +213,18 @@ async function stooqQuote(symbol) {
 
 /**
  * Full stock scan row: price + 24h/7d/30d changes + 30d high/low + volume trend,
- * computed from the Yahoo 3mo daily series (Stooq fallback for the series).
+ * computed from a daily series. Source order: Alpaca 1Day bars (feed=iex)
+ * when free keys are configured, then the Yahoo 3mo series, Stooq last.
  */
 async function stockScanRow(stock) {
   let series = null, source = 'Yahoo Finance';
-  try {
+  if (freefeeds.alpacaConfigured()) {
+    try {
+      const bars = await freefeeds.alpacaStockBars(stock.symbol, 200);
+      if (bars && bars.candles.length >= 2) { series = bars.candles.map((c, i) => ({ ...c, volume: bars.volumes[i] ? bars.volumes[i].volume : null })); source = 'Alpaca (IEX)'; }
+    } catch { series = null; }
+  }
+  if (!series) try {
     const chart = await yahooChart(stock.symbol, 92);
     series = chart.candles.length ? chart.candles : chart.prices.map(p => ({ t: p.t, close: p.price, high: p.price, low: p.price, open: p.price }));
   } catch {
@@ -218,15 +281,23 @@ async function yahooQuote(symbol, rangeDays = 5) {
   };
 }
 
-/** Latest price for any universe asset (used by trades, picks, positions). */
+/** Latest price for any universe asset (used by trades, picks, positions).
+ *  Crypto priority: Coinbase -> Kraken -> Alpaca crypto (if keyed) -> CoinGecko.
+ *  Stocks: Alpaca snapshot (if keyed) -> Yahoo. */
 async function getQuote(symbol) {
   const meta = lookup(symbol);
   if (!meta) throw new Error(`Unknown symbol: ${symbol}`);
   if (meta.type === 'crypto') {
+    for (const fn of [freefeeds.coinbaseQuote, freefeeds.krakenQuote, freefeeds.alpacaCryptoQuote]) {
+      try { const q = await fn(meta.symbol); if (q) return { ...q, name: meta.name }; } catch { /* next source */ }
+    }
     const markets = await cryptoMarkets();
     const row = markets.find(m => m.symbol === meta.symbol);
-    if (!row) throw new Error(`No CoinGecko market for ${meta.symbol}`);
+    if (!row) throw new Error(`No live quote from Coinbase, Kraken or CoinGecko for ${meta.symbol}`);
     return row;
+  }
+  if (freefeeds.alpacaConfigured()) {
+    try { const q = await freefeeds.alpacaStockQuote(meta.symbol); if (q) return { ...q, name: meta.name }; } catch { /* fall back to Yahoo */ }
   }
   const chart = await yahooChart(meta.symbol, 5);
   const last = chart.prices[chart.prices.length - 1];
@@ -239,11 +310,19 @@ async function getQuote(symbol) {
   };
 }
 
-/** History for the main chart widget. days: 1, 7, 30, 90. */
+/** History for the main chart widget. days: 1, 7, 30, 90.
+ *  Crypto: Coinbase candles first, CoinGecko fallback.
+ *  Stocks: Alpaca bars (if keyed) first, Yahoo fallback. */
 async function getHistory(symbol, days) {
   const meta = lookup(symbol);
   if (!meta) throw new Error(`Unknown symbol: ${symbol}`);
-  if (meta.type === 'crypto') return cryptoHistory(meta.coingeckoId, days);
+  if (meta.type === 'crypto') {
+    try { const h = await freefeeds.coinbaseHistory(meta.symbol, days); if (h && h.prices.length) return h; } catch { /* CoinGecko fallback */ }
+    return cryptoHistory(meta.coingeckoId, days);
+  }
+  if (freefeeds.alpacaConfigured()) {
+    try { const h = await freefeeds.alpacaStockBars(meta.symbol, days); if (h && h.prices.length) return h; } catch { /* Yahoo fallback */ }
+  }
   const chart = await yahooChart(meta.symbol, days);
   return { prices: chart.prices, candles: chart.candles, volumes: chart.volumes, source: chart.source };
 }
@@ -457,4 +536,4 @@ async function edgarInsider(symbol, limit = 10) {
   return { available: true, source: 'SEC EDGAR Form 4', company: info.company, filings: out, asOf: Date.now() };
 }
 
-module.exports = { cryptoMarkets, cryptoHistory, yahooChart, yahooQuote, stockScanRow, getQuote, getHistory, getOptions, getEarnings, getNews, cryptoGlobal, fearGreed, cryptoDetail, edgarFor, edgarInsider, lookup, universeList, feedHealth, marketStatus, universe };
+module.exports = { cryptoMarkets, cryptoHistory, yahooChart, yahooQuote, stockScanRow, getQuote, getHistory, getOptions, getEarnings, getNews, cryptoGlobal, fearGreed, cryptoDetail, edgarFor, edgarInsider, lookup, universeList, feedHealth, marketStatus, universe, freefeeds };
