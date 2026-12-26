@@ -154,7 +154,7 @@ function renderScanner() {
     </tr>`).join('');
   tbody.querySelectorAll('tr').forEach(tr => tr.addEventListener('click', () => {
     const r = rows.find(x => x.symbol === tr.dataset.sym);
-    selectAsset({ symbol: r.symbol, name: r.name, type: r.type });
+    openReport({ symbol: r.symbol, name: r.name, type: r.type });
   }));
 }
 
@@ -177,7 +177,7 @@ function renderSuggestions() {
     </div>`).join('');
   $('suggestList').querySelectorAll('.suggest-card').forEach(card => card.addEventListener('click', () => {
     const s = list.find(x => x.symbol === card.dataset.sym);
-    selectAsset({ symbol: s.symbol, name: s.name, type: s.type });
+    openReport({ symbol: s.symbol, name: s.name, type: s.type });
   }));
 }
 
@@ -205,7 +205,7 @@ async function loadPortfolio() {
       </tr>`).join('');
     $('posTable').querySelectorAll('tbody tr').forEach(tr => tr.addEventListener('click', () => {
       const p = pf.positions.find(x => x.symbol === tr.dataset.sym);
-      selectAsset({ symbol: p.symbol, name: p.name, type: p.type });
+      openReport({ symbol: p.symbol, name: p.name, type: p.type });
     }));
   } catch (e) { $('equityValue').textContent = 'error: ' + e.message; }
 }
@@ -220,12 +220,12 @@ async function loadTrades() {
         <td class="${t.side === 'buy' ? 'pos' : 'neg'}"><b>${t.side.toUpperCase()}</b></td>
         <td><span class="sym">${t.symbol}</span></td><td>${fmtQty(t.qty)}</td>
         <td>${fmtPrice(t.price)}</td><td>${fmtUsd(t.total)}</td>
-        <td>${t.source === 'agent' ? '🤖 Agent' : 'You'}</td>
+        <td>${t.source === 'agent' ? '🤖 Agent' : t.source === 'graded-pick' ? '🎓 Graded pick' : 'You'}</td>
         <td class="why">${esc(t.rationale || '')}</td>
       </tr>`).join('');
     $('tradeTable').querySelectorAll('tbody tr').forEach(tr => tr.addEventListener('click', () => {
       const t = trades.find(x => x.symbol === tr.dataset.sym);
-      selectAsset({ symbol: t.symbol, name: t.name, type: t.asset_type });
+      openReport({ symbol: t.symbol, name: t.name, type: t.asset_type });
     }));
   } catch { /* keep last render */ }
 }
@@ -250,7 +250,7 @@ async function loadWatchlist() {
     }).join('') || '<div class="empty">No matches.</div>';
     $('watchList').querySelectorAll('.watch-row').forEach(el => el.addEventListener('click', () => {
       const a = universeCache.find(x => x.symbol === el.dataset.sym);
-      selectAsset({ symbol: a.symbol, name: a.name, type: a.type });
+      openReport({ symbol: a.symbol, name: a.name, type: a.type });
     }));
     // Lazily fetch quotes for visible crypto (one cached backend call covers all)
     const firstCrypto = rows.find(a => a.type === 'crypto');
@@ -301,7 +301,7 @@ async function loadPicks() {
     $('pickTable').querySelectorAll('tbody tr').forEach(tr => tr.addEventListener('click', (e) => {
       if (e.target.dataset.del) return;
       const p = picks.find(x => x.symbol === tr.dataset.sym);
-      selectAsset({ symbol: p.symbol, name: p.name, type: p.type });
+      openReport({ symbol: p.symbol, name: p.name, type: p.type });
     }));
     $('pickTable').querySelectorAll('[data-del]').forEach(btn => btn.addEventListener('click', async () => {
       await api(`/api/picks/${btn.dataset.del}`, { method: 'DELETE' });
@@ -342,6 +342,149 @@ async function loadStatus() {
     f.classList.toggle('stale', stale);
     $('agentModeTag').textContent = s.settings.autoTrade ? 'AGENT · AUTO-TRADE ON' : 'AGENT · SUGGESTIONS ONLY';
   } catch { /* non-fatal */ }
+}
+
+
+/* ---------------- Utility Board + Meme Spotlight (v2) ---------------- */
+const gradeClass = (letter) => 'grade-badge grade-' + (letter ? letter[0].toLowerCase() : 'f');
+const newsHtml = (news) => (news && news.length)
+  ? news.map(n => `<div class="news-item">📰 <a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.headline)}</a><br><span class="w-sub">${esc(n.source)} · ${esc(n.date)} — ${esc(n.whyItMatters)}</span></div>`).join('')
+  : '<div class="news-none">No recent news found</div>';
+
+async function loadUtility(refresh = false) {
+  try {
+    const b = await api('/api/utility-board' + (refresh ? '?refresh=1' : ''));
+    state.utility = b;
+    $('utilityMeta').textContent = `graded ${fmtTime(b.ts)} · news fetched ${b.newsFetchedAt ? new Date(b.newsFetchedAt).toLocaleDateString() : '—'}${b.stale ? ' · STALE (feed down)' : ''}`;
+    $('utilityEmpty').classList.toggle('hidden', b.picks.length > 0);
+    $('utilityEmpty').textContent = b.picks.length ? '' : 'No coin currently passes ALL of Jeff\'s filters (Robinhood + utility + $0.005–$0.05 + launched within 2 years). The board keeps watching every scan cycle — criteria are not loosened to manufacture picks.';
+    $('utilityPicks').innerHTML = b.picks.map(p => `
+      <div class="pick-card" data-sym="${p.symbol}">
+        <div class="pc-top">
+          <span class="pc-name">${p.symbol} <span class="w-sub">${esc(p.name)} · ${fmtPrice(p.price)}</span></span>
+          <span class="${gradeClass(p.grade)}">${p.grade}</span>
+        </div>
+        <div class="pc-util">${esc(p.utilitySummary)}</div>
+        <div class="pc-meta">
+          <span>Launched ${p.launchedDate}</span>
+          <span class="${pctClass(p.pct7d)}">7d ${fmtPct(p.pct7d)}</span>
+          <span class="${pctClass(p.pct30d)}">30d ${fmtPct(p.pct30d)}</span>
+          <span>Vol 24h ${p.volume24h ? '$' + Math.round(p.volume24h).toLocaleString() : '—'}</span>
+        </div>
+        <div class="pc-rec">${esc(p.recommendation)}</div>
+        <div class="pc-sim">Sim: ${esc(p.simStatus)}</div>
+        ${newsHtml(p.news)}
+      </div>`).join('');
+    $('utilityPicks').querySelectorAll('.pick-card').forEach(card => card.addEventListener('click', (e) => {
+      if (e.target.tagName === 'A') return;
+      const p = b.picks.find(x => x.symbol === card.dataset.sym);
+      openReport({ symbol: p.symbol, name: p.name, type: 'crypto' });
+    }));
+    $('utilitySimNote').textContent = b.simNote || '';
+    $('excludedTable').querySelector('tbody').innerHTML = b.evaluated.map(p => `
+      <tr data-sym="${p.symbol}">
+        <td><span class="sym">${p.symbol}</span><br><span class="w-sub">${esc(p.name)} · ${p.category}</span></td>
+        <td>${fmtPrice(p.price)}</td><td>${p.launchedDate}</td>
+        <td><span class="${gradeClass(p.grade)}">${p.grade}</span></td>
+        <td class="why">${p.failedCriteria.map(esc).join('<br>')}</td>
+        <td>${p.news && p.news.length ? p.news.length + ' item(s)' : '<span class="news-none">No recent news found</span>'}</td>
+      </tr>`).join('');
+    $('excludedTable').querySelectorAll('tbody tr').forEach(tr => tr.addEventListener('click', () => {
+      const p = b.evaluated.find(x => x.symbol === tr.dataset.sym);
+      openReport({ symbol: p.symbol, name: p.name, type: 'crypto' });
+    }));
+    // Spotlight
+    $('spotlightEmpty').classList.toggle('hidden', b.spotlight.length > 0);
+    $('spotlightList').innerHTML = b.spotlight.map(s => `
+      <div class="spot-card" data-sym="${s.symbol}">
+        <div class="pc-top"><span class="pc-name">${s.symbol} <span class="w-sub">${esc(s.name)} · ${fmtPrice(s.price)}</span></span><span class="tag tag-meme">${esc(s.label)}</span></div>
+        <div class="pc-meta"><span class="${pctClass(s.pct7d)}">7d ${fmtPct(s.pct7d)}</span><span class="${pctClass(s.pct30d)}">30d ${fmtPct(s.pct30d)}</span><span>Band: ${esc(s.bandStatus)}</span><span>${s.robinhood ? 'On Robinhood' : 'NOT on Robinhood — watch only'}</span></div>
+        <div class="pc-util"><b>Why it's climbing:</b> ${esc(s.whyClimbing)}</div>
+        <div class="pc-util">${esc(s.simStatus)}</div>
+        ${newsHtml(s.news)}
+      </div>`).join('');
+    $('spotlightList').querySelectorAll('.spot-card').forEach(card => card.addEventListener('click', (e) => {
+      if (e.target.tagName === 'A') return;
+      const s = b.spotlight.find(x => x.symbol === card.dataset.sym);
+      openReport({ symbol: s.symbol, name: s.name, type: 'crypto' });
+    }));
+  } catch (e) { $('utilityMeta').textContent = 'utility board error: ' + e.message; }
+}
+
+/* ---------------- Full research report (v2) ---------------- */
+async function openReport(asset) {
+  selectAsset(asset, { skipScroll: true });
+  $('reportTitle').textContent = `${asset.symbol} — Research Report`;
+  $('reportBody').innerHTML = 'Loading…';
+  $('reportModal').classList.remove('hidden');
+  try {
+    const r = await api(`/api/report/${asset.symbol}`);
+    const q = r.quote;
+    const g = r.grade;
+    const bd = g ? Object.entries(g.breakdown).map(([k, v]) => `<div><span>${esc(k)}</span><b>${v}</b></div>`).join('') : '';
+    const hist = r.history
+      ? (r.type === 'crypto'
+          ? `<div class="r-kv"><div><span>Launched</span><b>${esc(r.history.launchedDate)}</b></div><div><span>Date basis</span><b>${esc(r.history.dateType)}</b></div></div><div class="w-sub">Source: ${esc(r.history.dateSource)}</div>${(r.history.milestones || []).length ? '<h4>Milestones (from sourced news)</h4>' + r.history.milestones.map(m => `<div class="news-item">• ${esc(m.date)} — ${esc(m.text)}</div>`).join('') : ''}`
+          : `<div class="r-kv"><div><span>Founded</span><b>${esc(r.history.founded || '—')}</b></div><div><span>Listing</span><b>${esc(r.history.listing || '—')}</b></div></div>`)
+      : '<div class="news-none">Asset history not researched yet — no dates are invented here.</div>';
+    $('reportBody').innerHTML = `
+      <div class="r-kv">
+        <div><span>Live price</span><b>${fmtPrice(q?.price)}</b></div>
+        <div><span>24h</span><b class="${pctClass(q?.pct24h)}">${fmtPct(q?.pct24h)}</b></div>
+        <div><span>7d</span><b class="${pctClass(q?.pct7d)}">${fmtPct(q?.pct7d)}</b></div>
+        <div><span>30d</span><b class="${pctClass(q?.pct30d)}">${fmtPct(q?.pct30d)}</b></div>
+        <div><span>Source</span><b>${esc(q?.source || (r.quoteError ? 'feed error: ' + r.quoteError : '—'))}</b></div>
+      </div>
+      ${g ? `<h4>Grade</h4><div class="r-kv"><div><span>Grade</span><b class="${gradeClass(g.letter)}">${g.letter} · ${g.score}/100</b></div>${bd}</div><div class="w-sub">Rubric: ${esc(g.rubricBasis)}</div>` : '<h4>Grade</h4><div class="news-none">Not graded — no research entry yet (see research note).</div>'}
+      ${r.recommendation ? `<h4>Recommendation</h4><div><b>${esc(r.recommendation)}</b></div><div>${esc(r.recommendationReason || '')}</div>` : ''}
+      ${r.failedCriteria && r.failedCriteria.length ? `<h4>Utility-board criteria</h4><div>${r.failedCriteria.map(f => '✗ ' + esc(f)).join('<br>')}</div>` : (r.qualifies ? '<h4>Utility-board criteria</h4><div>✓ Passes every criterion.</div>' : '')}
+      <h4>Price history</h4><canvas id="reportChart" height="180"></canvas>
+      <h4>History</h4>${hist}
+      <h4>The research</h4>
+      ${r.research ? `<div>${r.research.category === 'meme' ? '<b>⚠ MEME COIN</b> — excluded from the graded utility board by Jeff\'s rule.<br>' : ''}${r.research.sector ? `<b>Sector:</b> ${esc(r.research.sector)}<br>` : ''}${esc(r.research.summary)}</div>
+        ${r.research.whyClimbing ? `<div style="margin-top:6px"><b>Why it's moving now:</b> ${esc(r.research.whyClimbing)}</div>` : ''}
+        <div style="margin-top:6px"><b>Risk notes:</b> ${esc(r.research.riskNotes)}</div>
+        ${(r.research.evidence || []).length ? `<div class="w-sub" style="margin-top:6px">Evidence: ${r.research.evidence.map(e => `<a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.name)}</a>`).join(' · ')}</div>` : ''}`
+      : `<div class="news-none">${esc(r.researchNote || '')}</div>`}
+      <h4>Recent news <span class="w-sub">(researched ${r.newsFetchedAt ? new Date(r.newsFetchedAt).toLocaleDateString() : '—'})</span></h4>
+      ${newsHtml(r.news)}
+      <h4>Simulation status</h4>
+      ${r.sim.held ? `<div>✅ <b>Held in sim:</b> ${fmtQty(r.sim.position.qty)} @ avg ${fmtPrice(r.sim.position.avgCost)} · now ${fmtPrice(r.sim.position.currentPrice)} · P/L <b class="${pctClass(r.sim.position.pnlPct)}">${fmtPct(r.sim.position.pnlPct)}</b> (${fmtUsd(r.sim.position.pnlUsd)})</div>` : '<div>Not held in sim</div>'}
+      ${r.sim.trades.length ? `<div class="table-wrap"><table><thead><tr><th>Time</th><th>Side</th><th>Qty</th><th>Price</th><th>By</th><th>Rationale</th></tr></thead><tbody>${r.sim.trades.map(t => `<tr><td>${fmtTime(t.ts)}</td><td class="${t.side === 'buy' ? 'pos' : 'neg'}"><b>${t.side.toUpperCase()}</b></td><td>${fmtQty(t.qty)}</td><td>${fmtPrice(t.price)}</td><td>${esc(t.source)}</td><td class="why">${esc(t.rationale || '')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="news-none">No sim trades for this asset yet.</div>'}
+    `;
+    drawReportChart(asset.symbol);
+  } catch (e) {
+    $('reportBody').innerHTML = 'Report error: ' + esc(e.message);
+  }
+}
+
+async function drawReportChart(symbol) {
+  try {
+    const h = await api(`/api/history/${symbol}?days=90`);
+    const canvas = $('reportChart');
+    if (!canvas || !h.prices?.length) return;
+    const dpr = window.devicePixelRatio || 1;
+    const W = canvas.clientWidth, H = 180;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    const ctx = canvas.getContext('2d'); ctx.scale(dpr, dpr);
+    const series = h.prices.map(p => p.price);
+    let min = Math.min(...series), max = Math.max(...series);
+    const pad = (max - min) * 0.08 || max * 0.02 || 1; min -= pad; max += pad;
+    const X = (i) => (i / (series.length - 1)) * (W - 8) + 4;
+    const Y = (v) => H - 16 - ((v - min) / (max - min)) * (H - 30);
+    ctx.strokeStyle = '#262b33'; ctx.fillStyle = '#9aa0a6'; ctx.font = '10px sans-serif';
+    for (let gLine = 0; gLine <= 3; gLine++) {
+      const v = min + (max - min) * gLine / 3, y = Y(v);
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+      ctx.fillText(fmtPrice(v), 4, y - 3);
+    }
+    const up = series[series.length - 1] >= series[0];
+    ctx.beginPath();
+    series.forEach((v, i) => i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v)));
+    ctx.strokeStyle = up ? '#00c805' : '#ff5000'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#9aa0a6';
+    ctx.fillText('90D · source: ' + (h.source || ''), 4, H - 3);
+  } catch { /* chart is decorative in the report; sections above carry the data */ }
 }
 
 /* ---------------- Actions ---------------- */
@@ -386,6 +529,10 @@ $('resetBtn').addEventListener('click', async () => {
   await api('/api/portfolio/reset', { method: 'POST' });
   loadPortfolio(); loadTrades(); loadAlerts();
 });
+$('reportBtn').addEventListener('click', () => { if (state.selected) openReport(state.selected); });
+$('reportClose').addEventListener('click', () => $('reportModal').classList.add('hidden'));
+$('reportModal').addEventListener('click', (e) => { if (e.target === $('reportModal')) $('reportModal').classList.add('hidden'); });
+$('utilityRefreshBtn').addEventListener('click', async () => { $('utilityRefreshBtn').textContent = 'Grading…'; await loadUtility(true); $('utilityRefreshBtn').textContent = 'Re-grade'; loadPortfolio(); loadTrades(); });
 $('readAllBtn').addEventListener('click', async () => { await api('/api/alerts/read-all', { method: 'POST' }); loadAlerts(); });
 $('alertsBtn').addEventListener('click', () => $('alertList').scrollIntoView({ behavior: 'smooth' }));
 $('watchFilter').addEventListener('input', loadWatchlist);
@@ -432,6 +579,7 @@ $('settingsSave').addEventListener('click', async () => {
 (async function boot() {
   await loadStatus();
   await loadScanner();           // triggers/reads first scan (agent also scans on boot server-side)
+  await loadUtility();
   await loadWatchlist();
   refreshWatchQuotes();
   await loadPortfolio();
@@ -443,5 +591,5 @@ $('settingsSave').addEventListener('click', async () => {
   const def = top ? { symbol: top.symbol, name: top.name, type: top.type } : { symbol: 'SHIB', name: 'Shiba Inu', type: 'crypto' };
   selectAsset(def, { skipScroll: true });
   setInterval(() => { loadStatus(); loadAlerts(); }, 30_000);
-  setInterval(() => { loadScanner(); loadPortfolio(); loadTrades(); loadPicks(); }, 60_000);
+  setInterval(() => { loadScanner(); loadPortfolio(); loadTrades(); loadPicks(); loadUtility(); }, 60_000);
 })();

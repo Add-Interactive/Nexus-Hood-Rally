@@ -46,14 +46,14 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
     const status = await j('/api/status');
     ok('/api/status has market + settings', !!status.body.market && !!status.body.settings);
-    ok('paper starting cash is 10000 by default', status.body.settings.startingCash === 10000);
+    ok('paper starting cash is 1000 by default (Jeff v2 rule)', status.body.settings.startingCash === 1000);
 
     const uni = await j('/api/universe');
     ok('/api/universe lists Robinhood assets', uni.body.assets.length >= 50, `(${uni.body.assets.length} assets)`);
     ok('universe includes SHIB + PEPE + BONK', ['SHIB', 'PEPE', 'BONK'].every(s => uni.body.assets.some(a => a.symbol === s)));
 
     const pf0 = await j('/api/portfolio');
-    ok('portfolio starts at starting cash', pf0.body.cash === 10000 && pf0.body.equity === 10000, `(equity=${pf0.body.equity})`);
+    ok('portfolio starts at exactly $1,000 fresh', pf0.body.cash === 1000 && pf0.body.equity === 1000, `(equity=${pf0.body.equity})`);
 
     // Scanner (feed-dependent)
     const scan = await j('/api/scanner?refresh=1');
@@ -79,7 +79,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       const buy = await j('/api/trade', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol: 'SHIB', side: 'buy', amountUsd: 250 }) });
       ok('manual paper buy fills at live price', buy.status === 200 && buy.body.trade.qty > 0, buy.status === 200 ? `(${buy.body.trade.qty} SHIB @ ${buy.body.trade.price})` : JSON.stringify(buy.body));
       const pf1 = await j('/api/portfolio');
-      ok('position appears + cash reduced', pf1.body.positions.length === 1 && pf1.body.cash === 9750);
+      ok('position appears + cash reduced', pf1.body.positions.length === 1 && pf1.body.cash === 750);
       const sell = await j('/api/trade', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol: 'SHIB', side: 'sell', qty: 'all' }) });
       ok('paper sell-all closes position', sell.status === 200);
       const trades = await j('/api/trades');
@@ -87,6 +87,47 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     } else {
       warn('paper trade round-trip skipped (no live quote)');
     }
+
+
+    // Utility Board (v2) — filters, grades, spotlight, news, graded-pick tagging
+    const MEMES = ['PEPE','SHIB','DOGE','BONK','WIF','FLOKI','PENGU','PNUT','POPCAT','MEW','MOODENG','TRUMP','PUMP','SPX','FARTCOIN'];
+    const board = await j('/api/utility-board?refresh=1');
+    if (board.body && Array.isArray(board.body.picks) && Array.isArray(board.body.evaluated)) {
+      ok('utility board shape (picks/evaluated/spotlight/criteria)', Array.isArray(board.body.spotlight) && !!board.body.criteria && !!board.body.simNote);
+      ok('utility picks enforce ALL filters (RH + utility + $0.005-$0.05 + launched >= 2024-12-26)',
+        board.body.picks.every(p => p.robinhood === true && p.category === 'utility' && p.price >= 0.005 && p.price < 0.05 && p.launchedDate >= '2024-12-26'),
+        `(picks: ${board.body.picks.map(p => p.symbol + ' ' + p.grade).join(', ') || 'none today'})`);
+      ok('no meme symbol appears on the graded utility board', board.body.picks.every(p => !MEMES.includes(p.symbol)));
+      ok('every board coin carries a grade + recommendation', [...board.body.picks, ...board.body.evaluated].every(p => typeof p.grade === 'string' && typeof p.gradeScore === 'number' && typeof p.recommendation === 'string'));
+      ok('evaluated coins each carry explicit failed criteria', board.body.evaluated.length >= 10 && board.body.evaluated.every(p => Array.isArray(p.failedCriteria) && p.failedCriteria.length >= 1),
+        `(${board.body.evaluated.length} evaluated)`);
+      const zora = board.body.evaluated.find(p => p.symbol === 'ZORA');
+      ok('ZORA evaluated (utility, new, RH) — excluded with a stated reason', !!zora && zora.failedCriteria.length >= 1, zora ? `(${zora.failedCriteria.join('; ')})` : '(missing)');
+      const moodeng = board.body.evaluated.find(p => p.symbol === 'MOODENG');
+      ok('MOODENG excluded with the meme reason', !!moodeng && moodeng.failedCriteria.some(f => f.includes('Meme — excluded by your rule')));
+      ok('news fields present-or-honestly-empty on every board coin', [...board.body.picks, ...board.body.evaluated].every(p => Array.isArray(p.news) && !!p.newsFetchedAt));
+      ok('spotlight coins are labelled memes, climbing 7d AND 30d, with why-climbing research',
+        board.body.spotlight.every(sp => sp.category === 'meme' && sp.label.includes('not a graded utility pick') && sp.pct7d > 0 && sp.pct30d > 0 && typeof sp.whyClimbing === 'string' && sp.whyClimbing.length > 20),
+        `(spotlight: ${board.body.spotlight.map(sp => sp.symbol).join(', ') || 'none climbing today'})`);
+      const tradesNow = await j('/api/trades?limit=200');
+      const gp = (tradesNow.body.trades || []).filter(t => t.source === 'graded-pick');
+      ok('graded-pick trades only ever come from qualifying B- picks', gp.every(t => board.body.picks.some(p => p.symbol === t.symbol && p.gradeScore >= 80)), `(${gp.length} graded-pick trades)`);
+      ok('no spotlight meme is in the sim as a graded pick', gp.every(t => !board.body.spotlight.some(sp => sp.symbol === t.symbol)));
+    } else {
+      warn('utility board unavailable', JSON.stringify(board.body || {}).slice(0, 200));
+    }
+
+    // Full research report (v2) — crypto + stock + unknown
+    const repPepe = await j('/api/report/PEPE');
+    ok('report for PEPE returns all sections', repPepe.status === 200 && !!repPepe.body.grade && repPepe.body.research?.category === 'meme' && Array.isArray(repPepe.body.news) && !!repPepe.body.sim && repPepe.body.history?.launchedDate === '2023-04-17',
+      repPepe.status === 200 ? `(grade ${repPepe.body.grade?.letter}, news ${repPepe.body.news.length})` : JSON.stringify(repPepe.body).slice(0, 150));
+    const repBio = await j('/api/report/BIO');
+    ok('report for BIO (utility candidate) has sourced news + utility research', repBio.status === 200 && repBio.body.research?.category === 'utility' && repBio.body.news.length >= 1 && !!repBio.body.news[0].source && !!repBio.body.news[0].url);
+    const repSofi = await j('/api/report/SOFI');
+    ok('report for SOFI (stock) returns all sections on the stock rubric', repSofi.status === 200 && repSofi.body.type === 'stock' && !!repSofi.body.grade && String(repSofi.body.grade.rubricBasis).includes('stock rubric') && (repSofi.body.research?.summary || '').length > 20 && Array.isArray(repSofi.body.news) && !!repSofi.body.sim,
+      repSofi.status === 200 ? `(grade ${repSofi.body.grade?.letter})` : JSON.stringify(repSofi.body).slice(0, 150));
+    const repBad = await j('/api/report/NOTREAL');
+    ok('report for unknown symbol is 404, not fabricated', repBad.status === 404);
 
     // Validation
     const badTrade = await j('/api/trade', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol: 'NOTREAL', side: 'buy', amountUsd: 10 }) });
@@ -113,7 +154,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     ok('settings update persists', settings.body.buyMinScore === 60);
 
     const reset = await j('/api/portfolio/reset', { method: 'POST' });
-    ok('account reset restores cash', reset.body.portfolio.cash === 10000 && reset.body.portfolio.positions.length === 0);
+    ok('account reset restores $1,000 fresh', reset.body.portfolio.cash === 1000 && reset.body.portfolio.positions.length === 0);
   } catch (e) {
     failed++;
     console.log('  ✗ fatal:', e.message);

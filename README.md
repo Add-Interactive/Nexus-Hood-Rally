@@ -35,6 +35,50 @@ Requires Node.js ≥ 22 (uses the built-in `node:sqlite` — no native modules t
 - **Alerts** — agent buys/sells, scanner new entrants, pick milestones. Persisted, clickable to mark read.
 - **Legend-style UI** — dark widget grid (Account Summary, Main Chart with SMA(10) + optional candles and 24H/7D/30D/90D timeframes, Scanner, Watchlist, Snapshot/Trade panel, Positions, Suggestions, Picks Scoreboard, Trade Log, Alerts). Clicking any asset anywhere links every widget to it, like Robinhood Legend.
 
+## v2 — Utility Picks, Meme Spotlight, research reports
+
+### The graded Utility Board (headline)
+
+Jeff's refinement (2026-12-26): stop chasing everything under 5¢ — grade the **utility** coins in the most promising band. A coin appears on the Utility Board **only if ALL of these pass**:
+
+1. **Tradable on Robinhood** (verified against Robinhood's official crypto availability page)
+2. **Category = utility** — meme coins are excluded entirely
+3. **Live price ≥ $0.005 and < $0.05** (CoinGecko)
+4. **Launched on/after 2024-12-26** — within the last 2 years (launch = TGE / first public trading; the date type and source are recorded per coin in `data/utility-research.json`)
+
+Every other researched coin lands in **Evaluated & Excluded** with its exact failed criteria (price out of band / too old / meme / not on Robinhood) — the research is never cherry-picked. Research data (launch dates, utility summaries, evidence links, risk notes, news) lives in `data/utility-research.json`; prices are always live.
+
+### Grading rubric (transparent, 100 points)
+
+| Component | Points | How |
+|---|---|---|
+| Utility strength | 0–30 | From the research file: real product, token actually used (gas/staking/governance with teeth), evidence links |
+| Momentum | 0–25 | Live 30d % (15 pts, scaled −20%…+50%) + 7d % (10 pts, scaled −10%…+20%) |
+| Liquidity | 0–20 | Live 24h volume (12 pts, log scale $10K…$10M+) + market cap (8 pts, log scale $1M…$1B+) |
+| Newness | 0–10 | Inside the 2-year window: ≤3 months old = 10 … 18–24 months = 4 |
+| Risk | 0–15 | From the research file: unlock schedule, drawdown, governance/legal exposure (higher = safer) |
+
+Letters: A+ ≥97, A ≥93, A- ≥90, B+ ≥87, B ≥83, **B- ≥80**, C+ ≥77, C ≥73, C- ≥70, D+ ≥67, D ≥63, D- ≥60, F <60.
+Recommendations: grade ≥ B- → **"Sim pick — watching in simulation"**; score 65–79 → **"Watch"**; otherwise **"Pass"** (with the reason shown).
+
+**Simulation in action:** qualifying picks graded B- or better are bought by the paper sim with the usual rules (max 10% of equity per position — $100 at the $1,000 start — max 5 positions across the whole book, −15% stop / +40% take-profit), tagged `source='graded-pick'` so they're distinct from momentum-agent trades, and logged with grade + rationale. No duplicates of open positions. **If zero coins qualify at B- on a given day, the sim makes no forced buys** — the board says so plainly and keeps re-grading every scan. Criteria are never loosened to manufacture picks. (First live run, Dec 26 2026: 7 coins qualified on criteria — MON, SENT, XPL, BIO, SKR, MEGA, WLFI — but the best grade was MON at D/64 in a falling market, so the sim correctly bought nothing.)
+
+### Meme Spotlight (separate, clearly labelled)
+
+Memes stay **out** of the utility board and **out** of graded-pick sim entries. But a meme coin that is genuinely **climbing (7d AND 30d both positive)** earns a Spotlight slot with research into **why** it's climbing — catalysts, volume/social drivers — labelled *"Meme Spotlight — not a graded utility pick"*. If the momentum agent trades a meme under its own rules, that's a separate `agent` trade, as before. First live spotlight (Dec 26, 2026): **PUMP** (+7.4% 7d / +17.0% 30d) on a short squeeze plus pump.fun's programmatic buyback-and-burn — and flagged honestly as *below the $0.005 floor* and *not tradable on Robinhood*, so it's a watch-only momentum note, not an actionable pick.
+
+### News in every report
+
+Every graded pick, evaluated/excluded entry (where feasible) and spotlight coin carries **recent news**: headline, source, date, link and a one-line why-it-matters, stored in `data/utility-research.json` with a `newsFetchedAt` timestamp so staleness is visible. If no recent news was found, the UI says **"No recent news found"** — headlines are never invented.
+
+### Click any asset → full research report
+
+Clicking any stock or crypto anywhere (utility board, scanner, watchlist, positions, spotlight, evaluated list, picks, trade log) opens its **full research report** (`GET /api/report/:symbol`): live quote, grade (crypto rubric above; **stocks use an adapted rubric** — business strength instead of token utility, track record instead of newness — and the report labels the basis), price-history chart, asset history (launch/listing dates + milestones, sourced), the research (what it is, utility or meme status, why it's moving, risk notes), recent news, a recommendation, and its **live sim status** (open position + that asset's trade-log entries, or "Not held in sim"). Assets without a research entry get a report built from live feed data plus an explicit *"full research not yet compiled"* note — never invented prose. Stock research lives in `data/stock-research.json`.
+
+### $1,000 starting balance (v2)
+
+The sim starts **fresh at $1,000** (was $10,000 in v1). Percentage rules unchanged: 10% max per position = $100, max 5 positions, −15% / +40% exits. **Existing v1 databases are reset on upgrade** (the clean option): on first v2 boot, positions/trades are cleared and cash is set to exactly $1,000, guarded by a one-time `meta:balanceVersion` flag so it never repeats; an alert records the reset. Fresh installs start at $1,000 directly.
+
 ## A note on the universe
 
 `data/robinhood-universe.json` seeds the Robinhood-tradable universe (crypto via Robinhood Crypto; a watch seed list of Robinhood-listed low-priced stocks/ETFs). The under-$0.05 filter is applied **at scan time**. Listed stocks under $0.05 are rare on Robinhood because of exchange listing minimums (typically a $1 minimum bid), so the climbers board is expected to be **crypto-heavy**. That is transparency, not a bug.
@@ -48,8 +92,11 @@ server/db.js         SQLite schema + settings/alerts helpers (node:sqlite)
 server/feeds.js      CoinGecko / Yahoo / Stooq feeds, caching, feed health, market hours
 server/agent.js      scanner scoring engine + agent auto-trade rules + scheduler
 server/paper.js      paper account: cash, positions, trades, live portfolio valuation
+server/utility.js    Utility Board grading, Meme Spotlight, graded-pick sim entries, /api/report aggregation
 public/              vanilla JS frontend (no build step): index.html, style.css, app.js
 data/robinhood-universe.json   Robinhood-tradable universe seed
+data/utility-research.json     per-coin research: launch dates, utility classification, evidence, risk notes, news
+data/stock-research.json       light per-stock research for the report view
 test/smoke.js        end-to-end smoke test against a temp DB
 ```
 
@@ -67,6 +114,8 @@ State lives in `data/rally.db` (SQLite, WAL). Delete it to start completely fres
 | `GET /api/trades`, `GET /api/suggestions` | trade log / agent suggestions |
 | `GET/POST/DELETE /api/picks`, `GET /api/picks/scoreboard` | your picks, scored live |
 | `GET /api/alerts`, `POST /api/alerts/read-all` | alerts |
+| `GET /api/utility-board` (`?refresh=1` re-grades + runs graded-pick sim cycle) | graded Utility Board + Evaluated & Excluded + Meme Spotlight |
+| `GET /api/report/:symbol` | full research report for any universe asset |
 | `GET/PUT /api/settings` | agent rules, scan interval, price ceiling, starting cash |
 
 ## Configuration (.env)
@@ -74,7 +123,7 @@ State lives in `data/rally.db` (SQLite, WAL). Delete it to start completely fres
 | Var | Default | Meaning |
 |---|---|---|
 | `PORT` | 4173 | server port |
-| `STARTING_CASH` | 10000 | paper starting cash |
+| `STARTING_CASH` | 1000 | paper starting cash (Jeff's v2 rule: the sim starts fresh at $1,000) |
 | `SCAN_INTERVAL_MIN` | 5 | agent scan interval |
 | `AGENT_AUTOTRADE` | true | agent places paper trades automatically |
 | `SCANNER_MAX_PRICE` | 0.05 | climbers-board price ceiling |
