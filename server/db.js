@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS trades (
   qty REAL NOT NULL,
   price REAL NOT NULL,
   total REAL NOT NULL,
-  source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('agent','manual')),
+  source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('agent','manual','graded-pick')),
   rationale TEXT
 );
 CREATE TABLE IF NOT EXISTS positions (
@@ -74,6 +74,47 @@ CREATE TABLE IF NOT EXISTS price_points (
   PRIMARY KEY (symbol, ts)
 );
 `);
+
+/* --- v2 migrations -------------------------------------------------------
+ * 1) trades.source must accept 'graded-pick' (SQLite CHECK is fixed at
+ *    CREATE time, so an existing v1 table is rebuilt in place).
+ * 2) Jeff's v2 rule: the sim starts FRESH at $1,000. Existing v1 databases
+ *    are RESET on upgrade (positions/trades cleared, cash set to $1,000) —
+ *    the clean option, chosen over migrating a $10,000 balance. Runs once,
+ *    guarded by meta:balanceVersion. */
+{
+  const t = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='trades'").get();
+  if (t && t.sql && !t.sql.includes('graded-pick')) {
+    db.exec(`
+      ALTER TABLE trades RENAME TO trades_v1;
+      CREATE TABLE trades (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts INTEGER NOT NULL,
+        side TEXT NOT NULL CHECK (side IN ('buy','sell')),
+        symbol TEXT NOT NULL,
+        name TEXT,
+        asset_type TEXT NOT NULL,
+        qty REAL NOT NULL,
+        price REAL NOT NULL,
+        total REAL NOT NULL,
+        source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('agent','manual','graded-pick')),
+        rationale TEXT
+      );
+      INSERT INTO trades (id, ts, side, symbol, name, asset_type, qty, price, total, source, rationale)
+        SELECT id, ts, side, symbol, name, asset_type, qty, price, total, source, rationale FROM trades_v1;
+      DROP TABLE trades_v1;
+    `);
+  }
+  const ver = db.prepare("SELECT value FROM settings WHERE key = 'meta:balanceVersion'").get();
+  if (!ver) {
+    db.exec('DELETE FROM positions; DELETE FROM trades;');
+    db.prepare("INSERT INTO settings (key, value) VALUES ('cfg:startingCash', '1000') ON CONFLICT(key) DO UPDATE SET value = excluded.value").run();
+    db.prepare("INSERT INTO settings (key, value) VALUES ('account:cash', '1000') ON CONFLICT(key) DO UPDATE SET value = excluded.value").run();
+    db.prepare("INSERT INTO settings (key, value) VALUES ('meta:balanceVersion', '2')").run();
+    db.prepare('INSERT INTO alerts (ts, kind, symbol, message) VALUES (?, ?, NULL, ?)')
+      .run(Date.now(), 'system', 'Paper sim reset for v2: fresh $1,000 starting balance (Jeff\'s rule). Any v1 positions/trades were cleared by the upgrade reset.');
+  }
+}
 
 function getSetting(key, fallback) {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);

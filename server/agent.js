@@ -148,6 +148,15 @@ async function runScan() {
       .run(now, maxPrice, results.length, JSON.stringify({ results, errors }));
 
     await agentCycle(results);
+
+    // v2: Utility Board grading + graded-pick sim entries (source='graded-pick').
+    // Runs after the momentum cycle; shares the same exit rules in agentCycle.
+    try {
+      const utility = require('./utility');
+      const { made } = await utility.runUtilityCycle();
+      if (made.length) console.log('[utility] graded-pick sim entries:', made.join(', '));
+    } catch (e) { errors.push(`Utility board: ${e.message}`); }
+
     return lastScan;
   } finally {
     scanning = false;

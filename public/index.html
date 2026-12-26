@@ -82,7 +82,36 @@
       <button id="sellBtn" class="btn btn-sell">Sell all (paper)</button>
     </div>
     <button id="pickBtn" class="btn btn-ghost">⭐ Add to Your Picks</button>
+    <button id="reportBtn" class="btn btn-ghost">📄 Full research report</button>
     <div class="trade-msg" id="tradeMsg"></div>
+  </section>
+
+
+  <!-- Utility Board (v2 headline) -->
+  <section class="widget w-utility">
+    <div class="w-head">
+      <h2>Utility Picks — Graded</h2>
+      <div><span class="w-sub" id="utilityMeta"></span> <button id="utilityRefreshBtn" class="btn btn-mini">Re-grade</button></div>
+    </div>
+    <div class="w-sub note">Jeff's rules: Robinhood-tradable <b>utility</b> coins only (memes excluded), priced <b>$0.005 – under $0.05</b>, launched <b>within the last 2 years</b>. Graded A+–F on utility, momentum, liquidity, newness and risk. Picks graded <b>B- or better</b> enter the paper sim tagged <i>graded-pick</i>. Click any coin for its full research report.</div>
+    <div class="pick-cards" id="utilityPicks"></div>
+    <div class="empty hidden" id="utilityEmpty">Grading… the board appears after the first evaluation.</div>
+    <div class="sim-note" id="utilitySimNote"></div>
+    <details class="excluded-box">
+      <summary>Evaluated &amp; Excluded — every researched coin that didn't qualify, with the exact reason</summary>
+      <div class="table-wrap"><table id="excludedTable">
+        <thead><tr><th>Asset</th><th>Price</th><th>Launched</th><th>Grade</th><th>Why it's out</th><th>News</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </details>
+  </section>
+
+  <!-- Meme Spotlight (v2) -->
+  <section class="widget w-spotlight">
+    <div class="w-head"><h2>Meme Spotlight</h2><span class="tag tag-meme">NOT A GRADED PICK</span></div>
+    <div class="w-sub note">Memes stay <b>out</b> of the graded utility board and <b>out</b> of graded-pick sim entries — that rule stands. A meme only appears here if it's genuinely climbing (7d <i>and</i> 30d positive), with research into <b>why</b>. Click for the full report.</div>
+    <div id="spotlightList"></div>
+    <div class="empty hidden" id="spotlightEmpty">No meme coin is climbing on both 7d and 30d right now — spotlight is empty, honestly.</div>
   </section>
 
   <!-- Scanner -->
@@ -169,6 +198,15 @@
 <footer class="foot">
   Nexus Hood Rally is a <b>paper-trading simulator</b> for education. Prices are real (CoinGecko · Yahoo Finance) but no real money, orders or Robinhood account are involved. <b>Not financial advice.</b> Sub-5¢ assets are extremely volatile and risky.
 </footer>
+
+
+<!-- Research report modal -->
+<div class="modal hidden" id="reportModal">
+  <div class="modal-card report-card">
+    <div class="w-head"><h3 id="reportTitle">Research report</h3><button id="reportClose" class="btn btn-mini">✕ Close</button></div>
+    <div id="reportBody" class="report-body">Loading…</div>
+  </div>
+</div>
 
 <!-- Settings modal -->
 <div class="modal hidden" id="settingsModal">

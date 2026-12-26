@@ -7,7 +7,7 @@ const { db, getSetting, setSetting, addAlert } = require('./db');
 const feeds = require('./feeds');
 
 const DEFAULTS = {
-  startingCash: Number(process.env.STARTING_CASH || 10000),
+  startingCash: Number(process.env.STARTING_CASH || 1000),
   autoTrade: String(process.env.AGENT_AUTOTRADE || 'true') !== 'false',
   scanIntervalMin: Number(process.env.SCAN_INTERVAL_MIN || 5),
   scannerMaxPrice: Number(process.env.SCANNER_MAX_PRICE || 0.05),

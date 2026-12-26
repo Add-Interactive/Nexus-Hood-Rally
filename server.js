@@ -11,6 +11,7 @@ const { db, addAlert } = require('./server/db');
 const feeds = require('./server/feeds');
 const paper = require('./server/paper');
 const agent = require('./server/agent');
+const utility = require('./server/utility');
 
 const app = express();
 app.use(express.json({ limit: '256kb' }));
@@ -47,6 +48,20 @@ app.get('/api/scanner', wrap(async (req, res) => {
 }));
 app.post('/api/scanner/run', wrap(async (req, res) => {
   res.json(await agent.runScan());
+}));
+
+/* ---------------- Utility Board / Spotlight (v2) ---------------- */
+app.get('/api/utility-board', wrap(async (req, res) => {
+  if (req.query.refresh === '1') {
+    const { board } = await utility.runUtilityCycle();
+    return res.json(board);
+  }
+  res.json(await utility.evaluateBoard());
+}));
+
+/* ---------------- Full research report (v2) ---------------- */
+app.get('/api/report/:symbol', wrap(async (req, res) => {
+  res.json(await utility.reportFor(req.params.symbol));
 }));
 
 /* ---------------- Quotes & charts ---------------- */

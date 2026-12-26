@@ -1,0 +1,105 @@
+{
+ "meta": {
+  "newsFetchedAt": "2026-12-26T15:30:00Z",
+  "notes": "Light research entries for the full-report view. Business summaries are factual and brief; news arrays are empty where this pass found no clearly-sourced recent headline \u2014 the report shows 'No recent news found' rather than invented items. Stocks are graded on the adapted stock rubric (business strength instead of token utility, track record instead of newness) and the report labels that basis.",
+  "researchedAt": "2026-12-26"
+ },
+ "stocks": [
+  {
+   "businessScore": 24,
+   "businessSummary": "Digital financial services company: personal loans, student-loan refinancing, investing, and a national bank charter (acquired Golden Pacific Bancorp, 2022). Also runs Galileo/Technisys, a payments-and-banking infrastructure platform used by other fintechs.",
+   "founded": "2011",
+   "listing": "IPO May 2021 (via SPAC merger with Social Capital Hedosophia V)",
+   "name": "SoFi Technologies",
+   "news": [],
+   "riskNotes": "Profitability is recent and rate-sensitive; personal-loan credit quality is the main watch item.",
+   "riskScore": 9,
+   "sector": "Fintech / digital banking",
+   "symbol": "SOFI"
+  },
+  {
+   "businessScore": 25,
+   "businessSummary": "Commission-free brokerage for stocks, options, crypto and futures \u2014 the platform this terminal's universe is modelled on. Revenue comes from transaction rebates, net interest, and Gold subscriptions.",
+   "founded": "2013",
+   "listing": "IPO July 2021 (NASDAQ: HOOD)",
+   "name": "Robinhood Markets",
+   "news": [],
+   "riskNotes": "Revenue is highly sensitive to retail trading volumes and crypto cycles.",
+   "riskScore": 9,
+   "sector": "Brokerage / fintech",
+   "symbol": "HOOD"
+  },
+  {
+   "businessScore": 17,
+   "businessSummary": "Voice and conversational AI platform licensed to automakers, restaurants and enterprises for ordering and assistant products.",
+   "founded": "2005",
+   "listing": "Public since April 2022 (SPAC merger)",
+   "name": "SoundHound AI",
+   "news": [],
+   "riskNotes": "Small, unprofitable and volatile; revenue is growing but from a small base, with heavy stock-based compensation.",
+   "riskScore": 6,
+   "sector": "Voice AI software",
+   "symbol": "SOUN"
+  },
+  {
+   "businessScore": 15,
+   "businessSummary": "AI decision-intelligence software, mainly for U.S. government and defense customers (logistics, identity, border and airport systems).",
+   "founded": "2020 (roots in earlier analytics firms)",
+   "listing": "Public since December 2021 (SPAC merger)",
+   "name": "BigBear.ai",
+   "news": [],
+   "riskNotes": "History of revenue misses and contract lumpiness; a classic high-volatility small-cap AI name.",
+   "riskScore": 5,
+   "sector": "AI / defense analytics",
+   "symbol": "BBAI"
+  },
+  {
+   "businessScore": 16,
+   "businessSummary": "Luxury EV maker (Lucid Air sedan, Gravity SUV) backed majority by Saudi Arabia's Public Investment Fund; sells its powertrain technology story as much as its cars.",
+   "founded": "2007 (as Atieva)",
+   "listing": "Public since July 2021 (SPAC merger)",
+   "name": "Lucid Group",
+   "news": [],
+   "riskNotes": "Persistent large losses funded by PIF support; production volumes remain small versus valuation history.",
+   "riskScore": 5,
+   "sector": "Electric vehicles",
+   "symbol": "LCID"
+  },
+  {
+   "businessScore": 18,
+   "businessSummary": "One of the largest public bitcoin miners; also holds a large BTC treasury, so the stock trades as a leveraged bitcoin proxy.",
+   "founded": "2010",
+   "listing": "NASDAQ-listed; pivoted to bitcoin mining in 2017-18",
+   "name": "MARA Holdings",
+   "news": [],
+   "riskNotes": "Earnings swing with bitcoin price and mining difficulty; energy costs and dilution are recurring issues.",
+   "riskScore": 6,
+   "sector": "Bitcoin mining / digital infrastructure",
+   "symbol": "MARA"
+  },
+  {
+   "businessScore": 12,
+   "businessSummary": "Hydrogen fuel-cell systems for warehouse forklifts and a push into green-hydrogen production plants.",
+   "founded": "1997",
+   "listing": "IPO October 1999 (NASDAQ: PLUG)",
+   "name": "Plug Power",
+   "news": [],
+   "riskNotes": "decades of losses, repeated equity raises and going-concern warnings in recent years \u2014 among the riskiest names in the universe.",
+   "riskScore": 4,
+   "sector": "Hydrogen fuel cells",
+   "symbol": "PLUG"
+  },
+  {
+   "businessScore": 14,
+   "businessSummary": "Online home-buying platform that makes instant cash offers on houses, refurbishes and resells them; highly sensitive to housing turnover and mortgage rates.",
+   "founded": "2014",
+   "listing": "Public since December 2020 (SPAC merger)",
+   "name": "Opendoor Technologies",
+   "news": [],
+   "riskNotes": "Business model has thin margins and large inventory risk; the stock has had meme-like rallies unrelated to fundamentals.",
+   "riskScore": 5,
+   "sector": "Real estate / iBuying",
+   "symbol": "OPEN"
+  }
+ ]
+}
