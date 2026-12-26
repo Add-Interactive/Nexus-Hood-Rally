@@ -6,77 +6,58 @@
 <title>Nexus Hood Rally — Paper Trading Terminal</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="pro.css">
+<link rel="stylesheet" href="shell.css">
 </head>
 <body>
-<div class="sticky-head">
-<header class="topbar">
-  <div class="brand">
-    <div class="logo">▲</div>
-    <div>
-      <div class="brand-name">Nexus Hood <span>Rally</span></div>
-      <div class="brand-sub">Add Interactive Studio · Paper Trading</div>
+<div class="shell" id="appShell">
+  <aside class="sidemenu" id="sideMenu">
+    <div class="sm-brand">
+      <div class="logo">▲</div>
+      <div class="sm-brand-text">
+        <div class="brand-name">Nexus Hood <span>Rally</span></div>
+        <div class="brand-sub">Add Interactive Studio</div>
+      </div>
+      <button id="menuCollapseBtn" class="icon-btn sm-collapse" title="Collapse menu to icon rail">«</button>
     </div>
-  </div>
-  <div class="topbar-mid">
-    <span id="marketPill" class="pill pill-closed">—</span>
-    <span id="feedPill" class="pill pill-feed">feeds: …</span>
-    <span id="livePill" class="pill pill-live">● CONNECTING</span>
-    <span id="layoutTabs" class="layout-tabs" title="Saved layouts (v3)">
-      <button data-layout="all" class="active">All</button><button data-layout="trading">Trading</button><button data-layout="research">Research</button><button data-layout="minimal">Minimal</button>
-    </span>
-    <button id="paletteBtn" class="icon-btn" title="Command palette (Ctrl-K)">⌘K</button>
-    <select id="accountSwitcher" class="acct-switch" title="Paper account (v3)"></select>
-    <span class="paper-badge">PAPER ONLY · FAKE MONEY · REAL PRICES</span>
-  </div>
-  <div class="topbar-right">
-    <div class="balance-box">
-      <div class="balance-label">Paper Balance</div>
-      <div class="balance-value" id="topBalance">—</div>
-      <div class="balance-sub" id="topCashLine">—</div>
+    <nav class="sm-nav"><button class="sm-item active" data-section="trade"><span class="sm-ico">📈</span><span class="sm-label">Trade</span></button><button class="sm-item" data-section="research"><span class="sm-ico">🔍</span><span class="sm-label">Research</span></button><button class="sm-item" data-section="watch"><span class="sm-ico">👁</span><span class="sm-label">Watch</span></button><button class="sm-item" data-section="markets"><span class="sm-ico">🌐</span><span class="sm-label">Markets</span></button><button class="sm-item" data-section="account"><span class="sm-ico">⚙</span><span class="sm-label">Account</span></button></nav>
+    <div class="sm-acct">
+      <div class="sm-acct-label">Paper equity</div>
+      <div class="sm-equity" id="sideEquity">—</div>
+      <div class="sm-acct-sub" id="sideAcctSub">—</div>
+      <select id="accountSwitcher" class="acct-switch" title="Paper account"></select>
     </div>
-    <button id="alertsBtn" class="icon-btn" title="Alerts">🔔 <span id="alertBadge" class="badge hidden">0</span></button>
-    <button id="settingsBtn" class="icon-btn" title="Settings">⚙️</button>
-  </div>
-</header>
+    <div class="sm-foot"><span class="paper-badge">PAPER ONLY · FAKE MONEY · REAL PRICES</span></div>
+  </aside>
 
-<!-- v5: task-grouped navigation + always-visible focus chip (sticky with the topbar) -->
-<nav class="tasknav" id="taskNav">
-  <div class="tn-group"><span class="tn-label">Trade</span>
-    <button data-goto="wChart">Chart</button><button data-goto="wTrade">Order Ticket</button><button data-goto="wPositions">Positions</button><button data-goto="wOrders">Working Orders</button><button data-goto="wJournal">Journal</button>
-  </div>
-  <div class="tn-group"><span class="tn-label">Research</span>
-    <button data-goto="wUtility">Utility Board</button><button data-goto="wScreener">Screener</button><button data-goto="wResearch">Market Data</button><button data-goto="wAnalytics">Analytics</button><button id="navReportBtn">Full Report</button>
-  </div>
-  <div class="tn-group"><span class="tn-label">Watch</span>
-    <button data-goto="wWatchPro">Watchlists</button><button data-goto="wAlertCentre">Alert Centre</button><button data-goto="wPicks">Your Picks</button><button data-goto="wAlertsFeed">Alerts</button>
-  </div>
-  <div class="tn-group"><span class="tn-label">Markets</span>
-    <button data-goto="wMarket">Overview</button><button data-goto="wScanner">Scanner</button><button data-goto="wNews">News</button><button data-goto="wFreshness">Feed Health</button>
-  </div>
-  <div class="tn-focus" id="focusChip" title="The one linked symbol — chart, trade panel, market data and research all follow it. Click any asset anywhere to re-link.">
-    <span class="tn-focus-label">FOCUS</span><b id="focusSym">—</b><span id="focusPrice" class="w-sub"></span>
-    <button id="focusTradeBtn" class="act-btn">Trade</button><button id="focusReportBtn" class="act-btn">Report</button><button id="focusAlertBtn" class="act-btn">Alert</button><button id="focusWatchBtn" class="act-btn">+ Watch</button>
-  </div>
-</nav>
-</div>
+  <div class="shell-main">
+    <header class="topbar">
+      <div class="topbar-mid">
+        <span id="marketPill" class="pill pill-closed">—</span>
+        <span id="feedPill" class="pill pill-feed">feeds: …</span>
+        <span id="livePill" class="pill pill-live">● CONNECTING</span>
+        <button id="paletteBtn" class="icon-btn" title="Command palette (Ctrl-K)">⌘K</button>
+      </div>
+      <div class="tn-focus" id="focusChip" title="The one linked symbol — chart, trade panel, market data and research all follow it. Click any asset anywhere to re-link.">
+        <span class="tn-focus-label">FOCUS</span><b id="focusSym">—</b><span id="focusPrice" class="w-sub"></span>
+        <button id="focusTradeBtn" class="act-btn">Trade</button><button id="focusReportBtn" class="act-btn">Report</button><button id="focusAlertBtn" class="act-btn">Alert</button><button id="focusWatchBtn" class="act-btn">+ Watch</button>
+      </div>
+      <div class="topbar-right">
+        <div class="balance-box">
+          <div class="balance-label">Paper Balance</div>
+          <div class="balance-value" id="topBalance">—</div>
+          <div class="balance-sub" id="topCashLine">—</div>
+        </div>
+        <button id="alertsBtn" class="icon-btn" title="Alerts">🔔 <span id="alertBadge" class="badge hidden">0</span></button>
+        <button id="settingsBtn" class="icon-btn" title="Settings">⚙️</button>
+      </div>
+    </header>
 
-<main class="grid">
-  <!-- Account summary -->
-  <section class="widget w-account" id="wAccount">
-    <div class="w-head"><h2>Account Summary</h2><span class="w-sub" id="acctAsOf"></span></div>
-    <div class="equity" id="equityValue">—</div>
-    <div class="equity-delta" id="equityDelta">—</div>
-    <div class="acct-rows">
-      <div><span>Cash</span><b id="acctCash">—</b></div>
-      <div><span>Positions value</span><b id="acctPosVal">—</b></div>
-      <div><span>Unrealized P/L</span><b id="acctUnreal">—</b></div>
-      <div><span>Open positions</span><b id="acctPosCount">—</b></div>
-    </div>
-    <button id="resetBtn" class="btn btn-ghost danger">Reset paper account</button>
-  </section>
-
-  <!-- Main chart -->
-  <section class="widget w-chart focus-zone" id="wChart">
+    <main class="view" id="viewRoot">
+<section class="view-panel active" data-view="trade" id="view-trade">
+    <div class="tabs" role="tablist"><button class="tab-btn active" data-tab="panel-trade-chart" role="tab">Chart + Order Ticket</button><button class="tab-btn" data-tab="panel-trade-positions" role="tab">Positions</button><button class="tab-btn" data-tab="panel-trade-orders" role="tab">Working Orders</button><button class="tab-btn" data-tab="panel-trade-journal" role="tab">Journal & Trade Log</button></div>
+    <div class="tab-panel active" id="panel-trade-chart" data-tabpanel>
+      <div class="tab-grid tab-grid-trade-chart">
+<section class="widget w-chart focus-zone" id="wChart">
     <div class="w-head">
       <div>
         <h2 id="chartTitle">Select an asset</h2> <span class="tag focus-tag" id="focusTag">● FOCUS CHART</span>
@@ -92,9 +73,7 @@
     <canvas id="mainChart" height="260"></canvas>
     <div class="chart-foot w-sub" id="chartFoot">This is your focus chart: clicking any asset anywhere — Scanner, Watchlists, Positions, Picks, Utility Board — re-links this chart, the Trade panel and Market Data to that one symbol.</div>
   </section>
-
-  <!-- Trade panel -->
-  <section class="widget w-trade focus-zone" id="wTrade">
+<section class="widget w-trade focus-zone" id="wTrade">
     <div class="w-head"><h2>Trade — Focus Asset</h2><span class="tag">PAPER</span></div>
     <div class="snap-symbol" id="snapSymbol">—</div>
     <div class="snap-name" id="snapName">Pick an asset to trade it with fake money.</div>
@@ -121,10 +100,52 @@
     <button id="watchBtn" class="btn btn-ghost">👁 Add to watchlist</button>
     <div class="trade-msg" id="tradeMsg"></div>
   </section>
-
-
-  <!-- Utility Board (v2 headline) -->
-  <section class="widget w-utility" id="wUtility">
+      </div>
+    </div><div class="tab-panel" id="panel-trade-positions" data-tabpanel>
+      <div class="tab-grid tab-grid-trade-positions">
+<section class="widget w-positions" id="wPositions">
+    <div class="w-head"><h2>Positions</h2><span class="w-sub" id="posMeta"></span></div>
+    <div class="table-wrap"><table id="posTable">
+      <thead><tr><th>Asset</th><th>Qty</th><th>Avg cost</th><th>Now</th><th>Value</th><th>P/L %</th><th>Actions</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <div class="empty hidden" id="posEmpty">No paper positions yet — scan the <b>Utility Board</b> or the <b>Scanner</b> below for candidates, or press ⌘K to search any symbol, then place your first paper trade from the Trade panel (top right). <button class="btn btn-mini" id="posEmptyBtn">Browse the Utility Board ↓</button></div>
+  </section>
+      </div>
+    </div><div class="tab-panel" id="panel-trade-orders" data-tabpanel>
+      <div class="tab-grid tab-grid-trade-orders">
+<section class="widget w-orders pro" id="wOrders">
+    <div class="w-head"><h2>Working Orders</h2><span class="w-sub" id="ordersMeta">paper only · fill engine checks live prices every cycle</span></div>
+    <div class="table-wrap"><table id="orderTable"><thead><tr><th>#</th><th>Placed</th><th>Side/Type</th><th>Asset</th><th>Qty</th><th>Filled</th><th>Limit/Stop</th><th>Expiry</th><th>Status</th><th></th></tr></thead><tbody></tbody></table></div>
+    <div class="empty hidden" id="orderEmpty">No working orders. In the Trade panel (top right), use the <b>Pro Order Ticket</b>: pick limit, stop or bracket instead of market, set your price, and place it — working orders appear here with cancel + timeline.</div>
+    <div class="w-sub" id="killSwitchBox"></div>
+  </section>
+      </div>
+    </div><div class="tab-panel" id="panel-trade-journal" data-tabpanel>
+      <div class="tab-grid tab-grid-trade-journal">
+<section class="widget w-journal pro" id="wJournal">
+    <div class="w-head"><h2>Trade Journal</h2>
+      <div><button id="journalCsvBtn" class="btn btn-mini">Export CSV</button> <button id="journalImportBtn" class="btn btn-mini">Import CSV</button> <button id="journalPrintBtn" class="btn btn-mini">Print</button></div>
+    </div>
+    <div class="w-sub" id="journalStats"></div>
+    <div class="table-wrap"><table id="journalTable"><thead><tr><th>Asset</th><th>Entry</th><th>Exit</th><th>Qty</th><th>P/L</th><th>P/L %</th><th>Held</th><th>Source</th><th>Tags</th><th>Note</th><th></th></tr></thead><tbody></tbody></table></div>
+    <div class="empty hidden" id="journalEmpty">No closed trades yet — journal entries appear when positions close. Open your first position from the Trade panel (top right) to get started.</div>
+  </section>
+<section class="widget w-log" id="wLog">
+    <div class="w-head"><h2>Orders / Trade Log</h2><span class="w-sub">every paper trade, with its reason</span></div>
+    <div class="table-wrap"><table id="tradeTable">
+      <thead><tr><th>Time</th><th>Side</th><th>Asset</th><th>Qty</th><th>Price</th><th>Total</th><th>By</th><th>Rationale</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <div class="empty hidden" id="tradeEmpty">No trades yet — every paper fill, yours and the agent's, lands here with its reason. Place one from the Trade panel (top right).</div>
+  </section>
+      </div>
+    </div>
+  </section><section class="view-panel" data-view="research" id="view-research">
+    <div class="tabs" role="tablist"><button class="tab-btn active" data-tab="panel-research-utility" role="tab">Utility Board</button><button class="tab-btn" data-tab="panel-research-screener" role="tab">Screener</button><button class="tab-btn" data-tab="panel-research-marketdata" role="tab">Market Data</button><button class="tab-btn" data-tab="panel-research-analytics" role="tab">Analytics</button><button class="tab-btn" data-tab="panel-research-suggest" role="tab">Agent Suggestions</button></div>
+    <div class="tab-panel active" id="panel-research-utility" data-tabpanel>
+      <div class="tab-grid tab-grid-research-utility">
+<section class="widget w-utility" id="wUtility">
     <div class="w-head">
       <h2>Utility Picks — Graded</h2>
       <div><span class="w-sub" id="utilityMeta"></span> <button id="utilityRefreshBtn" class="btn btn-mini">Re-grade</button></div>
@@ -141,136 +162,16 @@
       </table></div>
     </details>
   </section>
-
-  <!-- Meme Spotlight (v2) -->
-  <section class="widget w-spotlight" id="wSpotlight">
+<section class="widget w-spotlight" id="wSpotlight">
     <div class="w-head"><h2>Meme Spotlight</h2><span class="tag tag-meme">NOT A GRADED PICK</span></div>
     <div class="w-sub note">Memes stay <b>out</b> of the graded utility board and <b>out</b> of graded-pick sim entries — that rule stands. A meme only appears here if it's genuinely climbing (7d <i>and</i> 30d positive), with research into <b>why</b>. Click for the full report.</div>
     <div id="spotlightList"></div>
     <div class="empty hidden" id="spotlightEmpty">No meme coin is climbing on both 7d and 30d right now — spotlight is empty, honestly.</div>
   </section>
-
-  <!-- Scanner -->
-  <section class="widget w-scanner" id="wScanner">
-    <div class="w-head">
-      <h2>Under-5¢ Climbers Scanner</h2>
-      <div><span class="w-sub" id="scanMeta"></span> <button id="rescanBtn" class="btn btn-mini">Rescan</button></div>
-    </div>
-    <div class="w-sub note">Robinhood-tradable assets priced under $0.05 and climbing over 30 days, scored 0–100 by the agent. Listed stocks under $0.05 are rare on Robinhood (exchange listing minimums), so this board is expected to be crypto-heavy.</div>
-    <div class="table-wrap">
-      <table id="scanTable">
-        <thead><tr>
-          <th data-sort="symbol">Asset</th><th data-sort="price">Price</th>
-          <th data-sort="pct24h">24h %</th><th data-sort="pct7d">7d %</th><th data-sort="pct30d">30d %</th>
-          <th data-sort="score">Score</th><th>Actions</th><th>Why</th>
-        </tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-    <div class="empty hidden" id="scanEmpty">No scan yet — the agent scans on boot and every few minutes. Hit <b>Rescan</b> (top right of this widget) to run one now.</div>
-  </section>
-
-  <!-- Watchlist -->
-  <section class="widget w-watch" id="wWatch">
-    <div class="w-head"><h2>Watchlist</h2><span class="w-sub">Robinhood universe · live</span></div>
-    <div class="watch-tools">
-      <input id="watchFilter" type="text" placeholder="Filter symbols…">
-      <select id="watchType"><option value="all">All</option><option value="crypto">Crypto</option><option value="stock">Stocks</option></select>
-    </div>
-    <div class="watch-list" id="watchList"></div>
-  </section>
-
-  <!-- Positions -->
-  <section class="widget w-positions" id="wPositions">
-    <div class="w-head"><h2>Positions</h2><span class="w-sub" id="posMeta"></span></div>
-    <div class="table-wrap"><table id="posTable">
-      <thead><tr><th>Asset</th><th>Qty</th><th>Avg cost</th><th>Now</th><th>Value</th><th>P/L %</th><th>Actions</th></tr></thead>
-      <tbody></tbody>
-    </table></div>
-    <div class="empty hidden" id="posEmpty">No paper positions yet — scan the <b>Utility Board</b> or the <b>Scanner</b> below for candidates, or press ⌘K to search any symbol, then place your first paper trade from the Trade panel (top right). <button class="btn btn-mini" id="posEmptyBtn">Browse the Utility Board ↓</button></div>
-  </section>
-
-  <!-- Agent suggestions -->
-  <section class="widget w-suggest" id="wSuggest">
-    <div class="w-head"><h2>Agent Suggestions</h2><span class="tag" id="agentModeTag">AGENT</span></div>
-    <div class="suggest-list" id="suggestList"></div>
-    <div class="empty hidden" id="suggestEmpty">Suggestions appear after the first scan — the agent needs one full pass over the under-5¢ universe before it can rank anything. Watch the Scanner above.</div>
-  </section>
-
-  <!-- Your picks -->
-  <section class="widget w-picks" id="wPicks">
-    <div class="w-head"><h2>Your Picks — Scoreboard</h2></div>
-    <div class="scoreboard" id="scoreboard"></div>
-    <div class="pick-add">
-      <input id="pickSymbol" type="text" placeholder="Symbol e.g. SHIB">
-      <input id="pickNote" type="text" placeholder="Why? (optional)">
-      <button id="pickAddBtn" class="btn btn-mini">Track pick</button>
-    </div>
-    <div class="table-wrap"><table id="pickTable">
-      <thead><tr><th>Pick</th><th>Entry</th><th>Now</th><th>P/L %</th><th>Best</th><th>Worst</th><th>Verdict</th><th></th></tr></thead>
-      <tbody></tbody>
-    </table></div>
-    <div class="empty hidden" id="pickEmpty">No picks yet. Select any asset and hit <b>⭐ Add to Your Picks</b> in the Trade panel, or type a symbol below — the system scores it live, good call or bad call.</div>
-  </section>
-
-  <!-- Trade log -->
-  <section class="widget w-log" id="wLog">
-    <div class="w-head"><h2>Orders / Trade Log</h2><span class="w-sub">every paper trade, with its reason</span></div>
-    <div class="table-wrap"><table id="tradeTable">
-      <thead><tr><th>Time</th><th>Side</th><th>Asset</th><th>Qty</th><th>Price</th><th>Total</th><th>By</th><th>Rationale</th></tr></thead>
-      <tbody></tbody>
-    </table></div>
-    <div class="empty hidden" id="tradeEmpty">No trades yet — every paper fill, yours and the agent's, lands here with its reason. Place one from the Trade panel (top right).</div>
-  </section>
-
-  <!-- Alerts -->
-  <section class="widget w-alerts" id="wAlertsFeed">
-    <div class="w-head"><h2>Alerts</h2><button id="readAllBtn" class="btn btn-mini">Mark all read</button></div>
-    <div class="alert-list" id="alertList"></div>
-    <div class="empty hidden" id="alertEmpty">No alerts yet. Agent buys/sells, scanner finds and pick milestones land here — and rules you set in the <b>Alert Centre</b> fire here too. Use the 🔔 Alert button on any row to set your first one.</div>
-  </section>
-
-  <!-- ===== v3 PRO WORKSTATION ===== -->
-  <section class="widget w-market pro" id="wMarket">
-    <div class="w-head"><h2>Market Overview</h2><span class="w-sub" id="marketAsOf">—</span></div>
-    <div class="strip" id="indexStrip"></div>
-    <div class="w-sub note">Sector heat (ETFs, 24h)</div>
-    <div class="strip" id="sectorStrip"></div>
-    <div class="market-cols">
-      <div><h4>Top gainers (universe)</h4><div id="moversUp"></div></div>
-      <div><h4>Top losers</h4><div id="moversDown"></div></div>
-      <div><h4>Most active ($ volume)</h4><div id="mostActive"></div></div>
-      <div><h4>Breadth · Context</h4><div id="breadthBox"></div></div>
-    </div>
-    <div class="w-sub note" id="anomalyBox"></div>
-  </section>
-
-  <section class="widget w-strips pro" id="wStrips">
-    <div class="w-head"><h2>Futures · Forex · Yields · Global</h2><span class="w-sub">Yahoo Finance</span></div>
-    <div class="w-sub note">Futures</div><div class="strip" id="futuresStrip"></div>
-    <div class="w-sub note">Forex majors</div><div class="strip" id="forexStrip"></div>
-    <div class="w-sub note">Treasury yields</div><div class="strip" id="yieldsStrip"></div>
-    <div class="w-sub note">Global indices</div><div class="strip" id="globalStrip"></div>
-  </section>
-
-  <section class="widget w-watchpro pro" id="wWatchPro">
-    <div class="w-head"><h2>Watchlists</h2>
-      <div><select id="wlSelect"></select> <button id="wlNewBtn" class="btn btn-mini">+ List</button> <button id="wlDelBtn" class="btn btn-mini">Delete</button></div>
-    </div>
-    <div class="wl-tools">
-      <input id="wlAddSymbol" type="text" placeholder="Add symbol…">
-      <button id="wlAddBtn" class="btn btn-mini">Add</button>
-      <button id="wlImportBtn" class="btn btn-mini">Import list</button>
-      <button id="wlExportBtn" class="btn btn-mini">Export</button>
-      <label class="w-sub"><input type="checkbox" id="wlColsToggle"> Columns</label>
-      <span class="w-sub" id="wlSummary"></span>
-    </div>
-    <div id="wlColPicker" class="hidden w-sub"></div>
-    <div class="table-wrap"><table id="wlTable"><thead></thead><tbody></tbody></table></div>
-    <div class="w-sub">Recently viewed: <span id="recentRail"></span></div>
-  </section>
-
-  <section class="widget w-screener pro" id="wScreener">
+      </div>
+    </div><div class="tab-panel" id="panel-research-screener" data-tabpanel>
+      <div class="tab-grid tab-grid-research-screener">
+<section class="widget w-screener pro" id="wScreener">
     <div class="w-head"><h2>Screener</h2>
       <div><select id="scrPreset"></select> <button id="scrRunBtn" class="btn btn-mini">Run</button> <button id="scrSaveBtn" class="btn btn-mini">Save preset</button> <button id="scrCsvBtn" class="btn btn-mini">CSV</button></div>
     </div>
@@ -292,15 +193,21 @@
     <div class="table-wrap"><table id="scrTable"><thead><tr><th>Asset</th><th>Price</th><th>24h</th><th>7d</th><th>30d</th><th>Volume</th><th>Cap</th><th>RSI</th><th>Sector/Category</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
     <div class="w-sub note">Sector rotation: <span id="sectorRotation"></span></div>
   </section>
-
-  <section class="widget w-orders pro" id="wOrders">
-    <div class="w-head"><h2>Working Orders</h2><span class="w-sub" id="ordersMeta">paper only · fill engine checks live prices every cycle</span></div>
-    <div class="table-wrap"><table id="orderTable"><thead><tr><th>#</th><th>Placed</th><th>Side/Type</th><th>Asset</th><th>Qty</th><th>Filled</th><th>Limit/Stop</th><th>Expiry</th><th>Status</th><th></th></tr></thead><tbody></tbody></table></div>
-    <div class="empty hidden" id="orderEmpty">No working orders. In the Trade panel (top right), use the <b>Pro Order Ticket</b>: pick limit, stop or bracket instead of market, set your price, and place it — working orders appear here with cancel + timeline.</div>
-    <div class="w-sub" id="killSwitchBox"></div>
+      </div>
+    </div><div class="tab-panel" id="panel-research-marketdata" data-tabpanel>
+      <div class="tab-grid tab-grid-research-marketdata">
+<section class="widget w-research pro" id="wResearch">
+    <div class="w-head"><h2>Market Data — <span id="researchSymbol">select an asset</span></h2>
+      <div class="rtabs">
+        <button data-rtab="options" class="active">Options</button><button data-rtab="earnings">Earnings</button><button data-rtab="events">Div/Splits</button><button data-rtab="edgar">SEC / Insider</button><button data-rtab="analyst">Analyst</button><button data-rtab="short">Short Interest</button><button data-rtab="ipo">IPO</button><button data-rtab="econ">Economic</button><button data-rtab="supply">Crypto Supply</button><button data-rtab="checklist">Checklist</button><button data-rtab="compare">Compare</button>
+      </div>
+    </div>
+    <div id="researchBody">Pick a tab. Options, earnings, events and supply load for the selected asset; unavailable feeds say so honestly.</div>
   </section>
-
-  <section class="widget w-analytics pro" id="wAnalytics">
+      </div>
+    </div><div class="tab-panel" id="panel-research-analytics" data-tabpanel>
+      <div class="tab-grid tab-grid-research-analytics">
+<section class="widget w-analytics pro" id="wAnalytics">
     <div class="w-head"><h2>Portfolio Analytics</h2>
       <div><button id="benchBtn" class="btn btn-mini">vs S&amp;P 500</button> <button id="weeklyBtn" class="btn btn-mini">Weekly report</button> <button id="equityCsvBtn" class="btn btn-mini">Equity CSV</button></div>
     </div>
@@ -323,8 +230,48 @@
       <div><h4>FIFO tax lots (open)</h4><div id="lotsBox"></div></div>
     </div>
   </section>
-
-  <section class="widget w-alertcentre pro" id="wAlertCentre">
+      </div>
+    </div><div class="tab-panel" id="panel-research-suggest" data-tabpanel>
+      <div class="tab-grid tab-grid-research-suggest">
+<section class="widget w-suggest" id="wSuggest">
+    <div class="w-head"><h2>Agent Suggestions</h2><span class="tag" id="agentModeTag">AGENT</span></div>
+    <div class="suggest-list" id="suggestList"></div>
+    <div class="empty hidden" id="suggestEmpty">Suggestions appear after the first scan — the agent needs one full pass over the under-5¢ universe before it can rank anything. Watch the Scanner above.</div>
+  </section>
+      </div>
+    </div>
+  </section><section class="view-panel" data-view="watch" id="view-watch">
+    <div class="tabs" role="tablist"><button class="tab-btn active" data-tab="panel-watch-watchlists" role="tab">Watchlists</button><button class="tab-btn" data-tab="panel-watch-alerts" role="tab">Alert Centre</button><button class="tab-btn" data-tab="panel-watch-picks" role="tab">Your Picks</button><button class="tab-btn" data-tab="panel-watch-feed" role="tab">Alerts Feed</button></div>
+    <div class="tab-panel active" id="panel-watch-watchlists" data-tabpanel>
+      <div class="tab-grid tab-grid-watch-watchlists">
+<section class="widget w-watchpro pro" id="wWatchPro">
+    <div class="w-head"><h2>Watchlists</h2>
+      <div><select id="wlSelect"></select> <button id="wlNewBtn" class="btn btn-mini">+ List</button> <button id="wlDelBtn" class="btn btn-mini">Delete</button></div>
+    </div>
+    <div class="wl-tools">
+      <input id="wlAddSymbol" type="text" placeholder="Add symbol…">
+      <button id="wlAddBtn" class="btn btn-mini">Add</button>
+      <button id="wlImportBtn" class="btn btn-mini">Import list</button>
+      <button id="wlExportBtn" class="btn btn-mini">Export</button>
+      <label class="w-sub"><input type="checkbox" id="wlColsToggle"> Columns</label>
+      <span class="w-sub" id="wlSummary"></span>
+    </div>
+    <div id="wlColPicker" class="hidden w-sub"></div>
+    <div class="table-wrap"><table id="wlTable"><thead></thead><tbody></tbody></table></div>
+    <div class="w-sub">Recently viewed: <span id="recentRail"></span></div>
+  </section>
+<section class="widget w-watch" id="wWatch">
+    <div class="w-head"><h2>Watchlist</h2><span class="w-sub">Robinhood universe · live</span></div>
+    <div class="watch-tools">
+      <input id="watchFilter" type="text" placeholder="Filter symbols…">
+      <select id="watchType"><option value="all">All</option><option value="crypto">Crypto</option><option value="stock">Stocks</option></select>
+    </div>
+    <div class="watch-list" id="watchList"></div>
+  </section>
+      </div>
+    </div><div class="tab-panel" id="panel-watch-alerts" data-tabpanel>
+      <div class="tab-grid tab-grid-watch-alerts">
+<section class="widget w-alertcentre pro" id="wAlertCentre">
     <div class="w-head"><h2>Alert Centre</h2>
       <div><label class="w-sub"><input type="checkbox" id="alertSound"> sound</label> <label class="w-sub"><input type="checkbox" id="alertNotify"> browser notifications</label> <label class="w-sub"><input type="checkbox" id="alertDigest"> digest mode</label></div>
     </div>
@@ -339,34 +286,107 @@
     <div class="wl-tools"><input id="alertSearch" type="text" placeholder="Search alert history…"><select id="alertKindFilter"><option value="">All kinds</option></select><button id="alertSearchBtn" class="btn btn-mini">Search</button></div>
     <div class="alert-list" id="alertHistory"></div>
   </section>
-
-  <section class="widget w-journal pro" id="wJournal">
-    <div class="w-head"><h2>Trade Journal</h2>
-      <div><button id="journalCsvBtn" class="btn btn-mini">Export CSV</button> <button id="journalImportBtn" class="btn btn-mini">Import CSV</button> <button id="journalPrintBtn" class="btn btn-mini">Print</button></div>
+      </div>
+    </div><div class="tab-panel" id="panel-watch-picks" data-tabpanel>
+      <div class="tab-grid tab-grid-watch-picks">
+<section class="widget w-picks" id="wPicks">
+    <div class="w-head"><h2>Your Picks — Scoreboard</h2></div>
+    <div class="scoreboard" id="scoreboard"></div>
+    <div class="pick-add">
+      <input id="pickSymbol" type="text" placeholder="Symbol e.g. SHIB">
+      <input id="pickNote" type="text" placeholder="Why? (optional)">
+      <button id="pickAddBtn" class="btn btn-mini">Track pick</button>
     </div>
-    <div class="w-sub" id="journalStats"></div>
-    <div class="table-wrap"><table id="journalTable"><thead><tr><th>Asset</th><th>Entry</th><th>Exit</th><th>Qty</th><th>P/L</th><th>P/L %</th><th>Held</th><th>Source</th><th>Tags</th><th>Note</th><th></th></tr></thead><tbody></tbody></table></div>
-    <div class="empty hidden" id="journalEmpty">No closed trades yet — journal entries appear when positions close. Open your first position from the Trade panel (top right) to get started.</div>
+    <div class="table-wrap"><table id="pickTable">
+      <thead><tr><th>Pick</th><th>Entry</th><th>Now</th><th>P/L %</th><th>Best</th><th>Worst</th><th>Verdict</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <div class="empty hidden" id="pickEmpty">No picks yet. Select any asset and hit <b>⭐ Add to Your Picks</b> in the Trade panel, or type a symbol below — the system scores it live, good call or bad call.</div>
   </section>
-
-  <section class="widget w-research pro" id="wResearch">
-    <div class="w-head"><h2>Market Data — <span id="researchSymbol">select an asset</span></h2>
-      <div class="rtabs">
-        <button data-rtab="options" class="active">Options</button><button data-rtab="earnings">Earnings</button><button data-rtab="events">Div/Splits</button><button data-rtab="edgar">SEC / Insider</button><button data-rtab="analyst">Analyst</button><button data-rtab="short">Short Interest</button><button data-rtab="ipo">IPO</button><button data-rtab="econ">Economic</button><button data-rtab="supply">Crypto Supply</button><button data-rtab="checklist">Checklist</button><button data-rtab="compare">Compare</button>
+      </div>
+    </div><div class="tab-panel" id="panel-watch-feed" data-tabpanel>
+      <div class="tab-grid tab-grid-watch-feed">
+<section class="widget w-alerts" id="wAlertsFeed">
+    <div class="w-head"><h2>Alerts</h2><button id="readAllBtn" class="btn btn-mini">Mark all read</button></div>
+    <div class="alert-list" id="alertList"></div>
+    <div class="empty hidden" id="alertEmpty">No alerts yet. Agent buys/sells, scanner finds and pick milestones land here — and rules you set in the <b>Alert Centre</b> fire here too. Use the 🔔 Alert button on any row to set your first one.</div>
+  </section>
       </div>
     </div>
-    <div id="researchBody">Pick a tab. Options, earnings, events and supply load for the selected asset; unavailable feeds say so honestly.</div>
+  </section><section class="view-panel" data-view="markets" id="view-markets">
+    <div class="tabs" role="tablist"><button class="tab-btn active" data-tab="panel-markets-overview" role="tab">Overview</button><button class="tab-btn" data-tab="panel-markets-scanner" role="tab">Scanner</button><button class="tab-btn" data-tab="panel-markets-news" role="tab">News</button></div>
+    <div class="tab-panel active" id="panel-markets-overview" data-tabpanel>
+      <div class="tab-grid tab-grid-markets-overview">
+<section class="widget w-market pro" id="wMarket">
+    <div class="w-head"><h2>Market Overview</h2><span class="w-sub" id="marketAsOf">—</span></div>
+    <div class="strip" id="indexStrip"></div>
+    <div class="w-sub note">Sector heat (ETFs, 24h)</div>
+    <div class="strip" id="sectorStrip"></div>
+    <div class="market-cols">
+      <div><h4>Top gainers (universe)</h4><div id="moversUp"></div></div>
+      <div><h4>Top losers</h4><div id="moversDown"></div></div>
+      <div><h4>Most active ($ volume)</h4><div id="mostActive"></div></div>
+      <div><h4>Breadth · Context</h4><div id="breadthBox"></div></div>
+    </div>
+    <div class="w-sub note" id="anomalyBox"></div>
   </section>
-
-  <section class="widget w-news pro" id="wNews">
+<section class="widget w-strips pro" id="wStrips">
+    <div class="w-head"><h2>Futures · Forex · Yields · Global</h2><span class="w-sub">Yahoo Finance</span></div>
+    <div class="w-sub note">Futures</div><div class="strip" id="futuresStrip"></div>
+    <div class="w-sub note">Forex majors</div><div class="strip" id="forexStrip"></div>
+    <div class="w-sub note">Treasury yields</div><div class="strip" id="yieldsStrip"></div>
+    <div class="w-sub note">Global indices</div><div class="strip" id="globalStrip"></div>
+  </section>
+      </div>
+    </div><div class="tab-panel" id="panel-markets-scanner" data-tabpanel>
+      <div class="tab-grid tab-grid-markets-scanner">
+<section class="widget w-scanner" id="wScanner">
+    <div class="w-head">
+      <h2>Under-5¢ Climbers Scanner</h2>
+      <div><span class="w-sub" id="scanMeta"></span> <button id="rescanBtn" class="btn btn-mini">Rescan</button></div>
+    </div>
+    <div class="w-sub note">Robinhood-tradable assets priced under $0.05 and climbing over 30 days, scored 0–100 by the agent. Listed stocks under $0.05 are rare on Robinhood (exchange listing minimums), so this board is expected to be crypto-heavy.</div>
+    <div class="table-wrap">
+      <table id="scanTable">
+        <thead><tr>
+          <th data-sort="symbol">Asset</th><th data-sort="price">Price</th>
+          <th data-sort="pct24h">24h %</th><th data-sort="pct7d">7d %</th><th data-sort="pct30d">30d %</th>
+          <th data-sort="score">Score</th><th>Actions</th><th>Why</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="empty hidden" id="scanEmpty">No scan yet — the agent scans on boot and every few minutes. Hit <b>Rescan</b> (top right of this widget) to run one now.</div>
+  </section>
+      </div>
+    </div><div class="tab-panel" id="panel-markets-news" data-tabpanel>
+      <div class="tab-grid tab-grid-markets-news">
+<section class="widget w-news pro" id="wNews">
     <div class="w-head"><h2>Market News</h2>
       <div><select id="newsSource"><option value="">All sources</option><option>CNBC Markets</option><option>CoinTelegraph</option></select> <span class="w-sub" id="newsMeta"></span></div>
     </div>
     <div id="newsList" class="news-list"></div>
     <div class="w-sub note">Sentiment tags are a keyword heuristic, labelled as such — not analyst sentiment.</div>
   </section>
-
-  <section class="widget w-accounts pro" id="wAccounts">
+      </div>
+    </div>
+  </section><section class="view-panel" data-view="account" id="view-account">
+    <div class="tabs" role="tablist"><button class="tab-btn active" data-tab="panel-account-accounts" role="tab">Accounts</button><button class="tab-btn" data-tab="panel-account-settings" role="tab">Settings</button><button class="tab-btn" data-tab="panel-account-freshness" role="tab">Data Freshness</button></div>
+    <div class="tab-panel active" id="panel-account-accounts" data-tabpanel>
+      <div class="tab-grid tab-grid-account-accounts">
+<section class="widget w-account" id="wAccount">
+    <div class="w-head"><h2>Account Summary</h2><span class="w-sub" id="acctAsOf"></span></div>
+    <div class="equity" id="equityValue">—</div>
+    <div class="equity-delta" id="equityDelta">—</div>
+    <div class="acct-rows">
+      <div><span>Cash</span><b id="acctCash">—</b></div>
+      <div><span>Positions value</span><b id="acctPosVal">—</b></div>
+      <div><span>Unrealized P/L</span><b id="acctUnreal">—</b></div>
+      <div><span>Open positions</span><b id="acctPosCount">—</b></div>
+    </div>
+    <button id="resetBtn" class="btn btn-ghost danger">Reset paper account</button>
+  </section>
+<section class="widget w-accounts pro" id="wAccounts">
     <div class="w-head"><h2>Paper Accounts &amp; Cash Ledger</h2>
       <div><input id="newAcctName" type="text" placeholder="New account name"> <input id="newAcctCash" type="number" value="1000" min="10" step="10"> <button id="newAcctBtn" class="btn btn-mini">Create</button></div>
     </div>
@@ -376,17 +396,30 @@
     </div>
     <div class="table-wrap"><table id="ledgerTable"><thead><tr><th>Time</th><th>Kind</th><th>Amount</th><th>Note</th></tr></thead><tbody></tbody></table></div>
   </section>
-
-  <section class="widget w-freshness pro" id="wFreshness">
+      </div>
+    </div><div class="tab-panel" id="panel-account-settings" data-tabpanel>
+      <div class="tab-grid tab-grid-account-settings">
+<section class="widget w-settings">
+    <div class="w-head"><h2>Agent &amp; Account Settings</h2><span class="tag">PAPER</span></div>
+    <div class="w-sub note">Agent behaviour — starting cash, scan interval, scanner ceiling, buy threshold, stop-loss / take-profit, and the agent auto-trade switch — lives in the settings dialog. Theme (dark/light) and density (comfortable/compact) toggles are in Research → Market Data → Checklist, as before.</div>
+    <button id="openSettingsBtn" class="btn btn-buy">Open agent &amp; account settings</button>
+    <div class="w-sub note" style="margin-top:10px">Resetting the paper account lives in Account → Accounts (Account Summary widget).</div>
+  </section>
+      </div>
+    </div><div class="tab-panel" id="panel-account-freshness" data-tabpanel>
+      <div class="tab-grid tab-grid-account-freshness">
+<section class="widget w-freshness pro" id="wFreshness">
     <div class="w-head"><h2>Data Freshness Centre</h2><button id="freshBtn" class="btn btn-mini">Refresh</button></div>
     <div id="freshBox" class="w-sub">—</div>
   </section>
-</main>
+      </div>
+    </div>
+  </section>
+    </main>
 
-<footer class="foot">
-  Nexus Hood Rally is a <b>paper-trading simulator</b> for education. Prices are real (Coinbase · Kraken · CoinGecko · Yahoo Finance, plus Alpaca/FRED when keyed) but no real money, orders or Robinhood account are involved. <b>Not financial advice.</b> Sub-5¢ assets are extremely volatile and risky.
-</footer>
-
+    <footer class="foot">Nexus Hood Rally is a <b>paper-trading simulator</b> for education. Prices are real (Coinbase · Kraken · CoinGecko · Yahoo Finance, plus Alpaca/FRED when keyed) but no real money, orders or Robinhood account are involved. <b>Not financial advice.</b> Sub-5¢ assets are extremely volatile and risky.</footer>
+  </div>
+</div>
 
 <!-- Research report modal -->
 <div class="modal hidden" id="reportModal">
@@ -427,5 +460,6 @@
 
 <script src="app.js"></script>
 <script src="pro.js"></script>
+<script src="shell.js"></script>
 </body>
 </html>

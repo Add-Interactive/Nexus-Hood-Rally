@@ -1,0 +1,87 @@
+/* ================= v6 app shell: fixed viewport, side menu + tabs =================
+   The page itself NEVER scrolls: html/body are pinned to 100vh with overflow
+   hidden, the shell is a flex row (side menu + main column), and the only
+   scrollbars in the app live INSIDE individual panels (table wraps, lists). */
+html, body { height: 100vh; overflow: hidden; }
+.shell { display: flex; height: 100vh; overflow: hidden; }
+
+/* ---- side menu ---- */
+.sidemenu { width: 208px; flex: 0 0 208px; background: var(--panel); border-right: 1px solid var(--border);
+  display: flex; flex-direction: column; min-height: 0; transition: width .15s ease, flex-basis .15s ease; }
+.sm-brand { display: flex; align-items: center; gap: 10px; padding: 12px; border-bottom: 1px solid var(--border); }
+.sm-brand-text { min-width: 0; white-space: nowrap; }
+.sm-collapse { margin-left: auto; padding: 4px 8px; font-size: 13px; }
+.sm-nav { display: flex; flex-direction: column; gap: 4px; padding: 10px 8px; }
+.sm-item { display: flex; align-items: center; gap: 10px; background: transparent; border: 1px solid transparent;
+  color: var(--muted); border-radius: 9px; padding: 9px 10px; font-size: 13.5px; font-weight: 700; cursor: pointer; text-align: left; }
+.sm-item:hover { color: var(--text); background: var(--panel2); }
+.sm-item.active { color: var(--text); background: var(--green-dim); border-color: #2e5c39; }
+.sm-ico { font-size: 15px; width: 20px; text-align: center; flex: 0 0 20px; }
+.sm-acct { margin-top: auto; padding: 12px; border-top: 1px solid var(--border); }
+.sm-acct-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+.sm-equity { font-size: 20px; font-weight: 800; margin: 2px 0; }
+.sm-acct-sub { font-size: 11px; color: var(--muted); margin-bottom: 8px; }
+.sm-acct .acct-switch { width: 100%; }
+.sm-foot { padding: 0 12px 12px; }
+.sm-foot .paper-badge { display: block; text-align: center; }
+/* collapsed icon rail */
+.shell.rail .sidemenu { width: 60px; flex-basis: 60px; }
+.shell.rail .sm-brand-text, .shell.rail .sm-label, .shell.rail .sm-acct, .shell.rail .sm-foot { display: none; }
+.shell.rail .sm-collapse { transform: rotate(180deg); margin: 0 auto; }
+.shell.rail .sm-brand { justify-content: center; flex-wrap: wrap; }
+.shell.rail .sm-item { justify-content: center; padding: 9px 4px; }
+
+/* ---- main column: chrome pinned, one view visible ---- */
+.shell-main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.shell-main .topbar { flex: 0 0 auto; flex-wrap: nowrap; }
+.shell-main .foot { flex: 0 0 auto; padding: 5px 14px 7px; font-size: 11px; border-top: 1px solid var(--border); background: var(--panel); }
+.view { flex: 1; min-height: 0; display: flex; padding: 10px 12px; }
+.view-panel { display: none; flex: 1; flex-direction: column; min-height: 0; min-width: 0; }
+.view-panel.active { display: flex; }
+
+/* ---- tabs ---- */
+.tabs { display: flex; gap: 4px; flex: 0 0 auto; padding-bottom: 8px; flex-wrap: wrap; }
+.tab-btn { background: var(--panel2); border: 1px solid var(--border); color: var(--muted); border-radius: 8px;
+  padding: 6px 13px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.tab-btn:hover { color: var(--text); }
+.tab-btn.active { color: #04150a; background: var(--green); border-color: var(--green); }
+.tab-panel { display: none; flex: 1; min-height: 0; }
+.tab-panel.active { display: block; }
+.tab-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 10px; height: 100%; align-items: stretch; }
+
+/* fit discipline: widgets fill their cell; long content scrolls INSIDE the
+   widget/panel, never the page. */
+.tab-grid > .widget { min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; }
+.tab-grid > .widget .table-wrap { flex: 1 1 auto; max-height: none; min-height: 0; }
+.tab-grid > .widget .watch-list, .tab-grid > .widget .suggest-list,
+.tab-grid > .widget .alert-list { flex: 1 1 auto; max-height: none; min-height: 0; }
+.tab-grid > .widget .pick-cards, .tab-grid > .widget #researchBody,
+.tab-grid > .widget #newsList, .tab-grid > .widget #spotlightList { overflow-y: auto; min-height: 0; }
+#mainChart { flex: 0 0 auto; }
+
+/* per-panel spans (v5's explicit-span discipline, now per tab) */
+.tab-grid-trade-chart .w-chart { grid-column: span 8; } .tab-grid-trade-chart .w-trade { grid-column: span 4; }
+.tab-grid-trade-positions .w-positions, .tab-grid-trade-orders .w-orders,
+.tab-grid-research-screener .w-screener, .tab-grid-research-marketdata .w-research,
+.tab-grid-research-analytics .w-analytics, .tab-grid-research-suggest .w-suggest,
+.tab-grid-watch-alerts .w-alertcentre, .tab-grid-watch-picks .w-picks,
+.tab-grid-watch-feed .w-alerts, .tab-grid-markets-scanner .w-scanner,
+.tab-grid-markets-news .w-news, .tab-grid-account-freshness .w-freshness,
+.tab-grid-account-settings .w-settings { grid-column: span 12; }
+.tab-grid-trade-journal .w-journal { grid-column: span 7; } .tab-grid-trade-journal .w-log { grid-column: span 5; }
+.tab-grid-research-utility .w-utility { grid-column: span 8; } .tab-grid-research-utility .w-spotlight { grid-column: span 4; }
+.tab-grid-watch-watchlists .w-watchpro { grid-column: span 7; } .tab-grid-watch-watchlists .w-watch { grid-column: span 5; }
+.tab-grid-markets-overview .w-market { grid-column: span 7; } .tab-grid-markets-overview .w-strips { grid-column: span 5; }
+.tab-grid-account-accounts .w-account { grid-column: span 4; } .tab-grid-account-accounts .w-accounts { grid-column: span 8; }
+
+/* shorter / narrower windows: panels keep working, widgets stack inside the
+   tab grid and scroll internally — the page still never scrolls. */
+@media (max-width: 1250px) {
+  .tab-grid > .widget { grid-column: span 12 !important; }
+  .tab-grid { overflow-y: auto; align-content: start; }
+}
+@media (max-height: 760px) {
+  .tab-grid { overflow-y: auto; align-content: start; }
+  .tab-grid > .widget { overflow-y: visible; }
+}
+@media print { .sidemenu, .topbar, .tabs, .foot { display: none !important; } .view-panel, .tab-panel { display: block !important; } html, body, .shell { height: auto; overflow: visible; } }

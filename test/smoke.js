@@ -346,30 +346,61 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       ok('economic-calendar endpoint stays the honest placeholder without a FRED key', econCal.body.available === false && /FRED/i.test(econCal.body.reason || ''));
     }
 
-    /* ================= v5 UI/UX pass ================= */
+    /* ================= v6 app shell ================= */
     const pubDir = path.join(__dirname, '..', 'public');
-    const html5 = fs.readFileSync(path.join(pubDir, 'index.html'), 'utf8');
-    const css5 = fs.readFileSync(path.join(pubDir, 'style.css'), 'utf8') + fs.readFileSync(path.join(pubDir, 'pro.css'), 'utf8');
-    const appJs5 = fs.readFileSync(path.join(pubDir, 'app.js'), 'utf8');
-    const proJs5 = fs.readFileSync(path.join(pubDir, 'pro.js'), 'utf8');
-    const health5 = await j('/api/health');
-    ok('health reports version 5.0.0 + paperOnly', health5.body.version === '5.0.0' && health5.body.paperOnly === true, `(v${health5.body.version})`);
-    ok('v5 task nav groups present (Trade / Research / Watch / Markets)',
-      ['Trade', 'Research', 'Watch', 'Markets'].every(g => html5.includes(`tn-label">${g}<`)) && html5.includes('id="taskNav"'));
-    ok('v5 sticky head + always-visible focus chip + account strip line',
-      html5.includes('class="sticky-head"') && html5.includes('id="focusChip"') && html5.includes('id="focusSym"') && html5.includes('id="topCashLine"'));
-    const widgetClasses = ['w-account', 'w-chart', 'w-trade', 'w-positions', 'w-orders', 'w-utility', 'w-spotlight', 'w-scanner', 'w-watch', 'w-watchpro', 'w-alertcentre', 'w-screener', 'w-market', 'w-strips', 'w-analytics', 'w-research', 'w-news', 'w-suggest', 'w-picks', 'w-log', 'w-alerts', 'w-journal', 'w-accounts', 'w-freshness'];
-    ok('v5 every widget has an explicit grid-column span (no span-1 dead layout)',
-      widgetClasses.every(c => new RegExp('\\.' + c + '\\s*\\{[^}]*grid-column').test(css5)),
-      `(${widgetClasses.length} widgets)`);
-    ok('v5 grid sizes widgets to content (align-items:start kills row-stretch dead space)',
-      /\.grid\{[^}]*align-items:start/.test(css5));
-    ok('v5 trade panel primary actions (alert + watchlist + amount chips)',
-      html5.includes('id="alertBtn"') && html5.includes('id="watchBtn"') && html5.includes('id="amtChips"'));
-    ok('v5 one-click row actions wired in app + pro renderers',
-      appJs5.includes('function wireRowActions') && appJs5.includes('data-act="trade"') && appJs5.includes('data-act="report"') && appJs5.includes('data-act="alert"') && appJs5.includes('data-act="watch"') && proJs5.includes('ACT_BTNS'));
-    ok('v5 empty states say what to do next (positions guidance)',
-      html5.includes('place your first paper trade') && html5.includes('id="posEmptyBtn"'));
+    const html6 = fs.readFileSync(path.join(pubDir, 'index.html'), 'utf8');
+    const css6 = ['style.css', 'pro.css', 'shell.css'].map(f => fs.readFileSync(path.join(pubDir, f), 'utf8')).join('\n');
+    const appJs6 = fs.readFileSync(path.join(pubDir, 'app.js'), 'utf8');
+    const proJs6 = fs.readFileSync(path.join(pubDir, 'pro.js'), 'utf8');
+    const shellJs6 = fs.readFileSync(path.join(pubDir, 'shell.js'), 'utf8');
+    const health6 = await j('/api/health');
+    ok('health reports version 6.0.0 + paperOnly', health6.body.version === '6.0.0' && health6.body.paperOnly === true, `(v${health6.body.version})`);
+    ok('v6 shell pins the page: html,body 100vh + overflow hidden (no page scroll)',
+      /html,\s*body\s*\{[^}]*height:\s*100vh[^}]*overflow:\s*hidden/.test(css6) && html6.includes('id="appShell"'));
+    ok('v6 side menu has all five sections (Trade/Research/Watch/Markets/Account)',
+      ['trade', 'research', 'watch', 'markets', 'account'].every(sec => html6.includes(`data-section="${sec}"`) && html6.includes(`data-view="${sec}"`)));
+    const tabTargets = [...html6.matchAll(/data-tab="(panel-[a-z-]+)"/g)].map(m => m[1]);
+    const tabPanels = [...html6.matchAll(/id="(panel-[a-z-]+)"/g)].map(m => m[1]);
+    ok('v6 every tab button resolves to a real panel (and vice versa)',
+      tabTargets.length === 19 && tabTargets.every(t => tabPanels.includes(t)) && tabPanels.every(t => tabTargets.includes(t)),
+      `(${tabTargets.length} tabs)`);
+    ok('v6 tab-switch wiring present (shell.js: section + tab activation, nhrGoto)',
+      shellJs6.includes('window.nhrGoto') && shellJs6.includes("querySelectorAll('.sm-item')") && shellJs6.includes("querySelectorAll('.tab-btn')") && shellJs6.includes('window.scrollToWidget'));
+    ok('v6 persistent chrome: focus chip + account summary + LIVE pill in the pinned top bar, side-menu equity block',
+      ['focusChip', 'focusSym', 'focusPrice', 'focusTradeBtn', 'focusReportBtn', 'focusAlertBtn', 'focusWatchBtn', 'topBalance', 'topCashLine', 'livePill', 'sideEquity', 'sideAcctSub', 'accountSwitcher'].every(id => html6.includes(`id="${id}"`)));
+    ok('v6 no legacy page-scroll navigation survives (no tasknav, no layout presets, no scrollIntoView)',
+      !html6.includes('id="taskNav"') && !html6.includes('id="layoutTabs"') && !appJs6.includes('scrollIntoView') && !proJs6.includes('scrollIntoView') && !proJs6.includes('layoutTabs'));
+    ok('v6 trade panel primary actions retained (alert + watchlist + amount chips)',
+      html6.includes('id="alertBtn"') && html6.includes('id="watchBtn"') && html6.includes('id="amtChips"'));
+    ok('v6 one-click row actions still wired in app + pro renderers',
+      appJs6.includes('function wireRowActions') && appJs6.includes('data-act="trade"') && proJs6.includes('ACT_BTNS'));
+    // Reachability: walk the tag stream, tracking the open view/tab-panel
+    // stack, and prove every one of the 24 v5 widgets lives inside exactly
+    // one section view + tab panel of the shell.
+    const WIDGETS24 = ['wAccount', 'wChart', 'wTrade', 'wUtility', 'wSpotlight', 'wScanner', 'wWatch', 'wPositions', 'wSuggest', 'wPicks', 'wLog', 'wAlertsFeed', 'wMarket', 'wStrips', 'wWatchPro', 'wScreener', 'wOrders', 'wAnalytics', 'wAlertCentre', 'wJournal', 'wResearch', 'wNews', 'wAccounts', 'wFreshness'];
+    const home = {};
+    {
+      const stack = [];
+      const tagRe = /<(\/?)(section|div)(\s[^>]*)?>/g;
+      let m;
+      while ((m = tagRe.exec(html6))) {
+        const [, close, tag, attrs] = m;
+        if (close) { stack.pop(); continue; }
+        const view = /data-view="([a-z]+)"/.exec(attrs || '')?.[1];
+        const panel = /data-tabpanel/.test(attrs || '') ? (/id="(panel-[a-z-]+)"/.exec(attrs || '')?.[1]) : undefined;
+        const wid = /id="(w[A-Za-z]+)"/.exec(attrs || '')?.[1];
+        stack.push({ view, panel });
+        if (wid && WIDGETS24.includes(wid)) {
+          const v = [...stack].reverse().find(x => x.view)?.view;
+          const pn = [...stack].reverse().find(x => x.panel)?.panel;
+          home[wid] = v && pn ? `${v}/${pn}` : null;
+        }
+      }
+    }
+    ok('v6 all 24 widgets present in the DOM and reachable in the section/tab map',
+      WIDGETS24.every(w => home[w]), `(${Object.keys(home).length}/24 homed: ${WIDGETS24.filter(w => !home[w]).join(', ') || 'none missing'})`);
+    ok('v6 shell.js is loaded after app/pro (so its navigation overrides win)',
+      html6.indexOf('src="shell.js"') > html6.indexOf('src="pro.js"') && html6.indexOf('src="pro.js"') > html6.indexOf('src="app.js"'));
 
     const alerts = await j('/api/alerts');
     ok('alerts endpoint works', Array.isArray(alerts.body.alerts));

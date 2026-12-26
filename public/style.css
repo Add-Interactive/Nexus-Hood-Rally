@@ -32,32 +32,6 @@ body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"
 .w-head h2{font-size:14px;margin:0;font-weight:700}
 .w-sub{font-size:11px;color:var(--muted)}
 .tag{font-size:10px;font-weight:800;color:var(--green);border:1px solid var(--green);border-radius:6px;padding:2px 6px}
-/* v5 layout: EVERY widget has an explicit span (the v3 pro widgets had none and
-   collapsed to span 1) and an explicit order, so the page reads in task groups:
-   focus row -> trading -> Jeff's boards -> watch/alerts -> screener -> markets ->
-   analytics/research -> picks/log -> journal/accounts. align-items:start (above)
-   means a short widget no longer stretches to its row's tallest neighbour —
-   that stretch was most of the visible dead space. */
-.w-account{grid-column:span 3;order:1}.w-chart{grid-column:span 6;order:2}.w-trade{grid-column:span 3;order:3}
-.w-positions{grid-column:span 6;order:4}.w-orders{grid-column:span 6;order:5}
-.w-utility{grid-column:span 8;order:6}.w-spotlight{grid-column:span 4;order:7}
-.w-scanner{grid-column:span 8;order:8}.w-watch{grid-column:span 4;order:9}
-.w-watchpro{grid-column:span 6;order:10}.w-alertcentre{grid-column:span 6;order:11}
-.w-screener{grid-column:span 12;order:12}
-.w-market{grid-column:span 7;order:13}.w-strips{grid-column:span 5;order:14}
-.w-analytics{grid-column:span 12;order:15}
-.w-research{grid-column:span 7;order:16}.w-news{grid-column:span 5;order:17}
-.w-suggest{grid-column:span 5;order:18}.w-picks{grid-column:span 7;order:19}
-.w-log{grid-column:span 7;order:20}.w-alerts{grid-column:span 5;order:21}
-.w-journal{grid-column:span 12;order:22}
-.w-accounts{grid-column:span 7;order:23}.w-freshness{grid-column:span 5;order:24}
-@media(max-width:1500px){
-  .w-account{grid-column:span 4}.w-chart{grid-column:span 8}.w-trade{grid-column:span 12}
-  .w-utility,.w-scanner,.w-market,.w-research,.w-picks,.w-log,.w-accounts{grid-column:span 12}
-  .w-positions,.w-orders,.w-spotlight,.w-watch,.w-watchpro,.w-alertcentre,.w-strips,.w-news,.w-suggest,.w-alerts,.w-freshness{grid-column:span 6}
-}
-@media(max-width:1100px){.grid>*{grid-column:span 12!important}}
-
 .equity{font-size:26px;font-weight:800}
 .equity-delta{font-size:13px;font-weight:700;margin:2px 0 12px}
 .acct-rows{display:flex;flex-direction:column;gap:7px;margin-bottom:12px}
@@ -190,12 +164,7 @@ tbody tr.selected{background:var(--green-dim)}
 .report-body .r-kv span{display:block;font-size:10px;color:var(--muted);text-transform:uppercase}
 #reportChart{width:100%;display:block;background:var(--panel2);border-radius:10px}
 
-/* ================= v5: task nav, focus chip, quick actions ================= */
-.tasknav{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:6px 18px;background:var(--panel);border-bottom:1px solid var(--border)}
-.tn-group{display:flex;align-items:center;gap:4px}
-.tn-label{font-size:10px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:var(--gold);margin-right:2px}
-.tasknav button{background:transparent;border:1px solid transparent;color:var(--muted);border-radius:7px;padding:4px 8px;font-size:12px;font-weight:600;cursor:pointer}
-.tasknav button:hover{color:var(--text);border-color:var(--border);background:var(--panel2)}
+/* v5 focus chip + quick actions (tasknav retired in v6 — side menu owns navigation) */
 .tn-focus{margin-left:auto;display:flex;align-items:center;gap:7px;border:1px solid #2e5c39;background:var(--green-dim);border-radius:9px;padding:4px 8px}
 .tn-focus-label{font-size:9px;font-weight:800;letter-spacing:.8px;color:var(--green)}
 .tn-focus b{font-size:14px}
@@ -213,4 +182,3 @@ tbody tr.selected{background:var(--green-dim)}
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--green);color:var(--text);border-radius:10px;padding:10px 18px;font-size:13px;font-weight:600;z-index:80;box-shadow:0 8px 30px rgba(0,0,0,.5)}
 @keyframes flashB{0%{box-shadow:0 0 0 2px var(--green)}100%{box-shadow:0 0 0 0 transparent}}
 .widget.flash{animation:flashB 1.2s ease}
-@media(max-width:1100px){.tn-focus{margin-left:0}}

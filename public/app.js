@@ -43,14 +43,17 @@ function selectAsset(asset, opts = {}) {
   if ($('focusTag')) $('focusTag').textContent = `● FOCUS: ${asset.symbol}`;
   loadChart();
   loadSnapshot(asset);
-  if (!opts.skipScroll && window.innerWidth < 1100) $('mainChart').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  // v6: selecting an asset only re-links the focus (chip, chart, trade panel,
+  // research) — it never moves the user. Navigation is the side menu + tabs.
 }
 
 /* ---------------- v5: task nav + one-click row actions ---------------- */
 function scrollToWidget(id) {
+  // v6: "go to a widget" = switch the shell to its section + tab in place
+  // (shell.js implements nhrGoto; this fallback only flashes in place).
+  if (window.nhrGoto) { window.nhrGoto(id); return; }
   const el = document.getElementById(id);
   if (!el) return;
-  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
 }
 let toastTimer = null;
@@ -256,6 +259,8 @@ async function loadPortfolio() {
     const pf = await api('/api/portfolio');
     $('topBalance').textContent = fmtUsd(pf.equity);
     if ($('topCashLine')) $('topCashLine').textContent = `Cash ${fmtUsd(pf.cash)} · P/L ${fmtUsd(pf.unrealizedPnlUsd)} · ${pf.positions.length} open`;
+    if ($('sideEquity')) $('sideEquity').textContent = fmtUsd(pf.equity);
+    if ($('sideAcctSub')) $('sideAcctSub').textContent = `Cash ${fmtUsd(pf.cash)} · P/L ${fmtUsd(pf.unrealizedPnlUsd)} · ${pf.positions.length} open`;
     $('equityValue').textContent = fmtUsd(pf.equity);
     const d = $('equityDelta');
     d.textContent = `${fmtPct(pf.totalReturnPct)} all-time on paper (started ${fmtUsd(pf.startingCash)})`;
@@ -613,11 +618,11 @@ $('reportClose').addEventListener('click', () => $('reportModal').classList.add(
 $('reportModal').addEventListener('click', (e) => { if (e.target === $('reportModal')) $('reportModal').classList.add('hidden'); });
 $('utilityRefreshBtn').addEventListener('click', async () => { $('utilityRefreshBtn').textContent = 'Grading…'; await loadUtility(true); $('utilityRefreshBtn').textContent = 'Re-grade'; loadPortfolio(); loadTrades(); });
 $('readAllBtn').addEventListener('click', async () => { await api('/api/alerts/read-all', { method: 'POST' }); loadAlerts(); });
-$('alertsBtn').addEventListener('click', () => $('alertList').scrollIntoView({ behavior: 'smooth' }));
+$('alertsBtn').addEventListener('click', () => scrollToWidget('wAlertsFeed'));
 
 /* v5 wiring: task nav, focus chip, trade-panel quick actions */
-document.querySelectorAll('#taskNav [data-goto]').forEach(b => b.addEventListener('click', () => scrollToWidget(b.dataset.goto)));
-$('navReportBtn').addEventListener('click', () => { if (state.selected) openReport(state.selected); });
+// v6: the v5 tasknav is gone — shell.js owns navigation (side menu + tabs,
+// window.scrollToWidget is remapped to in-place view switching there).
 $('focusTradeBtn').addEventListener('click', () => { if (state.selected) focusTrade(null); });
 $('focusReportBtn').addEventListener('click', () => { if (state.selected) openReport(state.selected); });
 $('focusAlertBtn').addEventListener('click', () => { if (state.selected) quickAlert(state.selected); });
