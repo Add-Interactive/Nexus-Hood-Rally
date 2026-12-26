@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nexus Hood Rally — Paper Trading Terminal</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">▲</div>
+    <div>
+      <div class="brand-name">Nexus Hood <span>Rally</span></div>
+      <div class="brand-sub">Add Interactive Studio · Paper Trading</div>
+    </div>
+  </div>
+  <div class="topbar-mid">
+    <span id="marketPill" class="pill pill-closed">—</span>
+    <span id="feedPill" class="pill pill-feed">feeds: …</span>
+    <span class="paper-badge">PAPER ONLY · FAKE MONEY · REAL PRICES</span>
+  </div>
+  <div class="topbar-right">
+    <div class="balance-box">
+      <div class="balance-label">Paper Balance</div>
+      <div class="balance-value" id="topBalance">—</div>
+    </div>
+    <button id="alertsBtn" class="icon-btn" title="Alerts">🔔 <span id="alertBadge" class="badge hidden">0</span></button>
+    <button id="settingsBtn" class="icon-btn" title="Settings">⚙️</button>
+  </div>
+</header>
+
+<main class="grid">
+  <!-- Account summary -->
+  <section class="widget w-account">
+    <div class="w-head"><h2>Account Summary</h2><span class="w-sub" id="acctAsOf"></span></div>
+    <div class="equity" id="equityValue">—</div>
+    <div class="equity-delta" id="equityDelta">—</div>
+    <div class="acct-rows">
+      <div><span>Cash</span><b id="acctCash">—</b></div>
+      <div><span>Positions value</span><b id="acctPosVal">—</b></div>
+      <div><span>Unrealized P/L</span><b id="acctUnreal">—</b></div>
+      <div><span>Open positions</span><b id="acctPosCount">—</b></div>
+    </div>
+    <button id="resetBtn" class="btn btn-ghost danger">Reset paper account</button>
+  </section>
+
+  <!-- Main chart -->
+  <section class="widget w-chart">
+    <div class="w-head">
+      <div>
+        <h2 id="chartTitle">Select an asset</h2>
+        <div class="chart-meta"><span id="chartPrice">—</span> <span id="chartChange"></span> <span class="w-sub" id="chartSource"></span></div>
+      </div>
+      <div class="tf-group" id="tfGroup">
+        <button data-days="1">24H</button><button data-days="7">7D</button>
+        <button data-days="30" class="active">30D</button><button data-days="90">90D</button>
+        <button id="candleToggle" class="mode-btn" title="Toggle candles">🕯️</button>
+      </div>
+    </div>
+    <canvas id="mainChart" height="260"></canvas>
+    <div class="chart-foot w-sub" id="chartFoot">Click any row in the Scanner, Watchlist, Positions or Picks — every widget links here, Legend-style.</div>
+  </section>
+
+  <!-- Trade panel -->
+  <section class="widget w-trade">
+    <div class="w-head"><h2>Snapshot / Trade</h2><span class="tag">PAPER</span></div>
+    <div class="snap-symbol" id="snapSymbol">—</div>
+    <div class="snap-name" id="snapName">Pick an asset to trade it with fake money.</div>
+    <div class="snap-price" id="snapPrice">—</div>
+    <div class="snap-grid">
+      <div><span>24h</span><b id="snap24">—</b></div>
+      <div><span>7d</span><b id="snap7">—</b></div>
+      <div><span>30d</span><b id="snap30">—</b></div>
+      <div><span>Score</span><b id="snapScore">—</b></div>
+    </div>
+    <label class="fld">Amount (USD)
+      <input id="tradeAmount" type="number" min="1" step="1" value="100">
+    </label>
+    <div class="trade-btns">
+      <button id="buyBtn" class="btn btn-buy">Buy (paper)</button>
+      <button id="sellBtn" class="btn btn-sell">Sell all (paper)</button>
+    </div>
+    <button id="pickBtn" class="btn btn-ghost">⭐ Add to Your Picks</button>
+    <div class="trade-msg" id="tradeMsg"></div>
+  </section>
+
+  <!-- Scanner -->
+  <section class="widget w-scanner">
+    <div class="w-head">
+      <h2>Under-5¢ Climbers Scanner</h2>
+      <div><span class="w-sub" id="scanMeta"></span> <button id="rescanBtn" class="btn btn-mini">Rescan</button></div>
+    </div>
+    <div class="w-sub note">Robinhood-tradable assets priced under $0.05 and climbing over 30 days, scored 0–100 by the agent. Listed stocks under $0.05 are rare on Robinhood (exchange listing minimums), so this board is expected to be crypto-heavy.</div>
+    <div class="table-wrap">
+      <table id="scanTable">
+        <thead><tr>
+          <th data-sort="symbol">Asset</th><th data-sort="price">Price</th>
+          <th data-sort="pct24h">24h %</th><th data-sort="pct7d">7d %</th><th data-sort="pct30d">30d %</th>
+          <th data-sort="score">Score</th><th>Why</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="empty hidden" id="scanEmpty">No scan yet — the agent scans on boot and every few minutes.</div>
+  </section>
+
+  <!-- Watchlist -->
+  <section class="widget w-watch">
+    <div class="w-head"><h2>Watchlist</h2><span class="w-sub">Robinhood universe · live</span></div>
+    <div class="watch-tools">
+      <input id="watchFilter" type="text" placeholder="Filter symbols…">
+      <select id="watchType"><option value="all">All</option><option value="crypto">Crypto</option><option value="stock">Stocks</option></select>
+    </div>
+    <div class="watch-list" id="watchList"></div>
+  </section>
+
+  <!-- Positions -->
+  <section class="widget w-positions">
+    <div class="w-head"><h2>Positions</h2><span class="w-sub" id="posMeta"></span></div>
+    <div class="table-wrap"><table id="posTable">
+      <thead><tr><th>Asset</th><th>Qty</th><th>Avg cost</th><th>Now</th><th>Value</th><th>P/L %</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <div class="empty hidden" id="posEmpty">No open paper positions. The agent buys top climbers automatically, or buy manually from the Trade panel.</div>
+  </section>
+
+  <!-- Agent suggestions -->
+  <section class="widget w-suggest">
+    <div class="w-head"><h2>Agent Suggestions</h2><span class="tag" id="agentModeTag">AGENT</span></div>
+    <div class="suggest-list" id="suggestList"></div>
+    <div class="empty hidden" id="suggestEmpty">Suggestions appear after the first scan.</div>
+  </section>
+
+  <!-- Your picks -->
+  <section class="widget w-picks">
+    <div class="w-head"><h2>Your Picks — Scoreboard</h2></div>
+    <div class="scoreboard" id="scoreboard"></div>
+    <div class="pick-add">
+      <input id="pickSymbol" type="text" placeholder="Symbol e.g. SHIB">
+      <input id="pickNote" type="text" placeholder="Why? (optional)">
+      <button id="pickAddBtn" class="btn btn-mini">Track pick</button>
+    </div>
+    <div class="table-wrap"><table id="pickTable">
+      <thead><tr><th>Pick</th><th>Entry</th><th>Now</th><th>P/L %</th><th>Best</th><th>Worst</th><th>Verdict</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <div class="empty hidden" id="pickEmpty">No picks yet. Add one and the system scores it live — good call or bad call.</div>
+  </section>
+
+  <!-- Trade log -->
+  <section class="widget w-log">
+    <div class="w-head"><h2>Orders / Trade Log</h2><span class="w-sub">every paper trade, with its reason</span></div>
+    <div class="table-wrap"><table id="tradeTable">
+      <thead><tr><th>Time</th><th>Side</th><th>Asset</th><th>Qty</th><th>Price</th><th>Total</th><th>By</th><th>Rationale</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <div class="empty hidden" id="tradeEmpty">No trades yet.</div>
+  </section>
+
+  <!-- Alerts -->
+  <section class="widget w-alerts">
+    <div class="w-head"><h2>Alerts</h2><button id="readAllBtn" class="btn btn-mini">Mark all read</button></div>
+    <div class="alert-list" id="alertList"></div>
+    <div class="empty hidden" id="alertEmpty">No alerts yet. Agent buys/sells, scanner new entrants and pick milestones land here.</div>
+  </section>
+</main>
+
+<footer class="foot">
+  Nexus Hood Rally is a <b>paper-trading simulator</b> for education. Prices are real (CoinGecko · Yahoo Finance) but no real money, orders or Robinhood account are involved. <b>Not financial advice.</b> Sub-5¢ assets are extremely volatile and risky.
+</footer>
+
+<!-- Settings modal -->
+<div class="modal hidden" id="settingsModal">
+  <div class="modal-card">
+    <h3>Agent & Account Settings</h3>
+    <label class="fld">Starting cash ($) <input id="setCash" type="number" min="100" step="100"></label>
+    <label class="fld">Scan interval (minutes) <input id="setInterval" type="number" min="1" max="60"></label>
+    <label class="fld">Scanner price ceiling ($) <input id="setCeiling" type="number" min="0.001" step="0.01"></label>
+    <label class="fld">Buy threshold (score) <input id="setBuyScore" type="number" min="1" max="100"></label>
+    <label class="fld">Stop-loss (%) <input id="setStop" type="number" max="-1" step="1"></label>
+    <label class="fld">Take-profit (%) <input id="setTp" type="number" min="1" step="1"></label>
+    <label class="fld check">Agent auto paper-trades <input id="setAuto" type="checkbox"></label>
+    <div class="w-sub">Changing starting cash takes effect on account reset.</div>
+    <div class="modal-btns">
+      <button id="settingsSave" class="btn btn-buy">Save</button>
+      <button id="settingsClose" class="btn btn-ghost">Close</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
