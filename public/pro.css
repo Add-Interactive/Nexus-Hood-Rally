@@ -49,4 +49,13 @@ body.compact .widget { padding:8px; }
 body.compact table td, body.compact table th { padding:3px 6px; font-size:12px; }
 .tagbtn { font-size:10px; border:1px solid #2a2f3a; border-radius:8px; padding:1px 6px; cursor:pointer; background:transparent; color:#9aa4b2; }
 .tagbtn.on { color:#ffb84d; border-color:#ffb84d; }
+/* v7: correlation matrix grid (#46) */
+.corr-table { border-collapse:collapse; font-size:12px; }
+.corr-table th, .corr-table td { padding:5px 8px; text-align:center; border:1px solid #1b1f29; min-width:52px; }
+.corr-table th { color:#c7cedb; background:#12151d; }
+.corr-cell { font-family:ui-monospace,monospace; color:#e6e9ee; }
+.corr-diag { font-weight:700; outline:1px solid #3a4152; }
+.corr-na { color:#8b94a5; font-style:italic; }
+body.light .corr-table th { background:#eef1f5; color:#14181f; }
+body.light .corr-cell { color:#14181f; }
 @media print { .topbar, .sidemenu, .tabs, .w-market, .w-strips, .w-watchpro, .w-screener, .w-orders, .w-news, .w-accounts, .w-freshness, .w-research, .w-alertcentre, .foot { display:none !important; } }

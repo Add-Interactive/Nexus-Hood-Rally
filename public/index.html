@@ -109,7 +109,7 @@
       <thead><tr><th>Asset</th><th>Qty</th><th>Avg cost</th><th>Now</th><th>Value</th><th>P/L %</th><th>Actions</th></tr></thead>
       <tbody></tbody>
     </table></div>
-    <div class="empty hidden" id="posEmpty">No paper positions yet — scan the <b>Utility Board</b> or the <b>Scanner</b> below for candidates, or press ⌘K to search any symbol, then place your first paper trade from the Trade panel (top right). <button class="btn btn-mini" id="posEmptyBtn">Browse the Utility Board ↓</button></div>
+    <div class="empty hidden" id="posEmpty">No paper positions yet — check <b>Research → Utility Board</b> or <b>Markets → Scanner</b> for candidates, or press ⌘K to search any symbol, then place your first paper trade from <b>Trade → Chart + Order Ticket</b>. <button class="btn btn-mini" id="posEmptyBtn">Go to the Utility Board</button></div>
   </section>
       </div>
     </div><div class="tab-panel" id="panel-trade-orders" data-tabpanel>
@@ -117,7 +117,7 @@
 <section class="widget w-orders pro" id="wOrders">
     <div class="w-head"><h2>Working Orders</h2><span class="w-sub" id="ordersMeta">paper only · fill engine checks live prices every cycle</span></div>
     <div class="table-wrap"><table id="orderTable"><thead><tr><th>#</th><th>Placed</th><th>Side/Type</th><th>Asset</th><th>Qty</th><th>Filled</th><th>Limit/Stop</th><th>Expiry</th><th>Status</th><th></th></tr></thead><tbody></tbody></table></div>
-    <div class="empty hidden" id="orderEmpty">No working orders. In the Trade panel (top right), use the <b>Pro Order Ticket</b>: pick limit, stop or bracket instead of market, set your price, and place it — working orders appear here with cancel + timeline.</div>
+    <div class="empty hidden" id="orderEmpty">No working orders. In <b>Trade → Chart + Order Ticket</b>, use the <b>Pro Order Ticket</b> in the Trade panel: pick limit, stop or bracket instead of market, set your price, and place it — working orders appear here with cancel + timeline.</div>
     <div class="w-sub" id="killSwitchBox"></div>
   </section>
       </div>
@@ -129,7 +129,7 @@
     </div>
     <div class="w-sub" id="journalStats"></div>
     <div class="table-wrap"><table id="journalTable"><thead><tr><th>Asset</th><th>Entry</th><th>Exit</th><th>Qty</th><th>P/L</th><th>P/L %</th><th>Held</th><th>Source</th><th>Tags</th><th>Note</th><th></th></tr></thead><tbody></tbody></table></div>
-    <div class="empty hidden" id="journalEmpty">No closed trades yet — journal entries appear when positions close. Open your first position from the Trade panel (top right) to get started.</div>
+    <div class="empty hidden" id="journalEmpty">No closed trades yet — journal entries appear when positions close. Open your first position from <b>Trade → Chart + Order Ticket</b> to get started.</div>
   </section>
 <section class="widget w-log" id="wLog">
     <div class="w-head"><h2>Orders / Trade Log</h2><span class="w-sub">every paper trade, with its reason</span></div>
@@ -137,7 +137,7 @@
       <thead><tr><th>Time</th><th>Side</th><th>Asset</th><th>Qty</th><th>Price</th><th>Total</th><th>By</th><th>Rationale</th></tr></thead>
       <tbody></tbody>
     </table></div>
-    <div class="empty hidden" id="tradeEmpty">No trades yet — every paper fill, yours and the agent's, lands here with its reason. Place one from the Trade panel (top right).</div>
+    <div class="empty hidden" id="tradeEmpty">No trades yet — every paper fill, yours and the agent's, lands here with its reason. Place one from <b>Trade → Chart + Order Ticket</b>.</div>
   </section>
       </div>
     </div>
@@ -229,6 +229,11 @@
       <div><h4>Beta vs S&amp;P 500</h4><div id="betaBox"></div></div>
       <div><h4>FIFO tax lots (open)</h4><div id="lotsBox"></div></div>
     </div>
+    <div>
+      <h4>Holdings correlation matrix (#46)</h4>
+      <div id="corrBox" class="w-sub">Correlation grid loads with the analytics cycle.</div>
+      <div class="w-sub">Pairwise correlation of daily returns over ~90 days of real closes, computed server-side by <span class="mono">/api/analytics</span>. +1 = move together, −1 = move opposite, 0 = unrelated. “n/a” = fewer than 10 overlapping trading days — never invented.</div>
+    </div>
   </section>
       </div>
     </div><div class="tab-panel" id="panel-research-suggest" data-tabpanel>
@@ -236,7 +241,7 @@
 <section class="widget w-suggest" id="wSuggest">
     <div class="w-head"><h2>Agent Suggestions</h2><span class="tag" id="agentModeTag">AGENT</span></div>
     <div class="suggest-list" id="suggestList"></div>
-    <div class="empty hidden" id="suggestEmpty">Suggestions appear after the first scan — the agent needs one full pass over the under-5¢ universe before it can rank anything. Watch the Scanner above.</div>
+    <div class="empty hidden" id="suggestEmpty">Suggestions appear after the first scan — the agent needs one full pass over the under-5¢ universe before it can rank anything. Watch <b>Markets → Scanner</b>.</div>
   </section>
       </div>
     </div>
@@ -399,10 +404,16 @@
       </div>
     </div><div class="tab-panel" id="panel-account-settings" data-tabpanel>
       <div class="tab-grid tab-grid-account-settings">
-<section class="widget w-settings">
+<section class="widget w-settings" id="wSettings">
     <div class="w-head"><h2>Agent &amp; Account Settings</h2><span class="tag">PAPER</span></div>
-    <div class="w-sub note">Agent behaviour — starting cash, scan interval, scanner ceiling, buy threshold, stop-loss / take-profit, and the agent auto-trade switch — lives in the settings dialog. Theme (dark/light) and density (comfortable/compact) toggles are in Research → Market Data → Checklist, as before.</div>
+    <div class="w-sub note">Agent behaviour — starting cash, scan interval, scanner ceiling, buy threshold, stop-loss / take-profit, and the agent auto-trade switch — lives in the settings dialog (also on the ⚙️ button in the top bar).</div>
     <button id="openSettingsBtn" class="btn btn-buy">Open agent &amp; account settings</button>
+    <div class="w-head" style="margin-top:14px"><h2>Appearance</h2><span class="tag">THIS DEVICE</span></div>
+    <div class="w-sub note">Theme and density apply instantly and are remembered on this device. (The same toggles also live at the bottom of Account → Data Freshness.)</div>
+    <div>
+      <button id="themeBtnSettings" class="btn btn-ghost">Theme: dark / light</button>
+      <button id="densityBtnSettings" class="btn btn-ghost">Density: comfortable / compact</button>
+    </div>
     <div class="w-sub note" style="margin-top:10px">Resetting the paper account lives in Account → Accounts (Account Summary widget).</div>
   </section>
       </div>

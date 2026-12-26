@@ -9,15 +9,40 @@
 (function () {
   const shell = document.getElementById('appShell');
 
+  /* v7: the shell remembers where you were — active section + each
+     section's active tab persist across reloads (the useful core of the
+     retired v3 layout presets, #98, in shell form). */
+  const NAV_KEY = 'nhr-shell-nav';
+  const loadNav = () => { try { return JSON.parse(localStorage.getItem(NAV_KEY) || '{}'); } catch { return {}; } };
+  const saveNav = () => {
+    const nav = loadNav();
+    nav.section = document.querySelector('.sm-item.active')?.dataset.section || nav.section;
+    document.querySelectorAll('.view-panel').forEach(v => {
+      const t = v.querySelector('.tab-btn.active');
+      if (t) (nav.tabs = nav.tabs || {})[v.dataset.view] = t.dataset.tab;
+    });
+    localStorage.setItem(NAV_KEY, JSON.stringify(nav));
+  };
   function activateSection(sec) {
     document.querySelectorAll('.sm-item').forEach(b => b.classList.toggle('active', b.dataset.section === sec));
     document.querySelectorAll('.view-panel').forEach(p => p.classList.toggle('active', p.dataset.view === sec));
+    saveNav();
   }
   function activateTab(panel) {
     const view = panel.closest('.view-panel');
     view.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === panel.id));
     view.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p === panel));
+    saveNav();
   }
+  // restore the remembered place (defaults in the HTML win if nothing saved)
+  (function restoreNav() {
+    const nav = loadNav();
+    if (nav.tabs) for (const [view, panelId] of Object.entries(nav.tabs)) {
+      const panel = document.getElementById(panelId);
+      if (panel && panel.closest('.view-panel')?.dataset.view === view) activateTab(panel);
+    }
+    if (nav.section && document.querySelector(`.sm-item[data-section="${nav.section}"]`)) activateSection(nav.section);
+  })();
   function gotoWidget(id) {
     const el = document.getElementById(id);
     if (!el) return;

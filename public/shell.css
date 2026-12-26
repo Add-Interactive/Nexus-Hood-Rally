@@ -84,4 +84,21 @@ html, body { height: 100vh; overflow: hidden; }
   .tab-grid { overflow-y: auto; align-content: start; }
   .tab-grid > .widget { overflow-y: visible; }
 }
-@media print { .sidemenu, .topbar, .tabs, .foot { display: none !important; } .view-panel, .tab-panel { display: block !important; } html, body, .shell { height: auto; overflow: visible; } }
+/* v7 print restore (#72 report print, #88 journal print): the shell pins
+   everything into overflow boxes on screen; print must UN-pin them or the
+   output is clipped to whatever happened to be visible. Everything flows,
+   full height, no internal scrollbars — same as the pre-shell page did. */
+@media print {
+  .sidemenu, .topbar, .tabs, .foot { display: none !important; }
+  html, body, .shell, .shell-main, .view { height: auto !important; overflow: visible !important; display: block !important; }
+  .view-panel, .tab-panel { display: block !important; }
+  .tab-grid { display: block !important; height: auto !important; overflow: visible !important; }
+  .tab-grid > .widget { display: block !important; overflow: visible !important; height: auto !important; max-height: none !important; margin-bottom: 14px; break-inside: avoid; }
+  .tab-grid > .widget .table-wrap, .tab-grid > .widget .watch-list, .tab-grid > .widget .suggest-list,
+  .tab-grid > .widget .alert-list, .tab-grid > .widget .pick-cards, .tab-grid > .widget #researchBody,
+  .tab-grid > .widget #newsList, .tab-grid > .widget #spotlightList { overflow: visible !important; max-height: none !important; height: auto !important; }
+  /* When the research report modal is open, print the report alone (#72). */
+  body:has(#reportModal:not(.hidden)) .shell { display: none !important; }
+  body:has(#reportModal:not(.hidden)) #reportModal { position: static !important; display: block !important; background: none !important; }
+  body:has(#reportModal:not(.hidden)) #reportModal .modal-card { width: auto !important; max-height: none !important; overflow: visible !important; }
+}
