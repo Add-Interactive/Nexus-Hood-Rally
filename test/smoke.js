@@ -43,6 +43,11 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     }
     ok('server boots + /api/health', up);
     if (!up) throw new Error('server never came up');
+    try {
+      require('child_process').execFileSync(process.execPath, [require('path').join(__dirname, 'fill-engine.js')], { stdio: 'inherit' });
+      ok('fill-engine direct tests (stubbed prices, see above)', true);
+    } catch { ok('fill-engine direct tests (stubbed prices)', false); }
+
 
     const status = await j('/api/status');
     ok('/api/status has market + settings', !!status.body.market && !!status.body.settings);
@@ -145,6 +150,164 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       ok('pick delete works', del.body.ok === true);
     } else {
       warn('picks checks skipped (no live quote)');
+    }
+
+
+    /* ================= v3 pro workstation ================= */
+    // SSE stream responds with a hello event
+    try {
+      const ctrl = new AbortController();
+      const res = await fetch(BASE + '/api/stream', { signal: ctrl.signal });
+      const reader = res.body.getReader();
+      const first = await Promise.race([reader.read(), sleep(4000).then(() => null)]);
+      const text = first ? new TextDecoder().decode(first.value) : '';
+      ctrl.abort();
+      ok('SSE /api/stream sends hello', text.includes('hello') && text.includes('paperOnly'));
+    } catch (e) { ok('SSE /api/stream sends hello', false, e.message); }
+
+    const fresh = await j('/api/freshness');
+    ok('freshness centre reports feeds + cycle state', !!fresh.body.feeds && 'live' in fresh.body);
+
+    // Orders: place a working limit buy far above market (fills on evaluate), a deep limit (stays working), cancel flow
+    const ordLim = await j('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol: 'SHIB', side: 'buy', type: 'limit', qty: 100000, limitPrice: 1 }) });
+    ok('limit order placed working', ordLim.status === 200 && ordLim.body.order.status === 'working', JSON.stringify(ordLim.body).slice(0, 120));
+    const ev = await j('/api/orders/evaluate', { method: 'POST' });
+    ok('fill engine evaluates working orders', ev.status === 200 && Array.isArray(ev.body.fills));
+    const ordList = await j('/api/orders');
+    const filledLim = ordList.body.orders.find(o => o.id === ordLim.body.order.id);
+    ok('limit buy filled by engine at live price', filledLim && filledLim.status === 'filled' && filledLim.filled_qty > 0, filledLim ? `(${filledLim.filled_qty} @ ${filledLim.avg_fill_price})` : '');
+    const ordBad = await j('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol: 'SHIB', side: 'buy', type: 'limit', qty: 10 }) });
+    ok('limit order without limitPrice rejected 400', ordBad.status === 400);
+    const ordDeep = await j('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol: 'SHIB', side: 'buy', type: 'limit', qty: 10, limitPrice: 0.0000001, expiry: 'day' }) });
+    ok('day limit order placed with expiry', ordDeep.status === 200 && ordDeep.body.order.expires_ts > Date.now());
+    const ordCancel = await j(`/api/orders/${ordDeep.body.order.id}/cancel`, { method: 'POST' });
+    ok('order cancel works', ordCancel.body.order.status === 'cancelled');
+    const ordEvents = await j(`/api/orders/${ordDeep.body.order.id}/events`);
+    ok('order timeline has placed + cancelled', ordEvents.body.events.map(e => e.event).join(',') === 'placed,cancelled', `(${ordEvents.body.events.map(e => e.event).join(',')})`);
+    // clean the filled SHIB position back out so later checks see a tidy book
+    await j('/api/trade', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol: 'SHIB', side: 'sell', qty: 'all' }) });
+
+    // Watchlists CRUD + import/export + view
+    const wl = await j('/api/watchlists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Smoke WL' }) });
+    ok('watchlist create', wl.status === 200 && wl.body.watchlist.id > 0);
+    const wlId = wl.body.watchlist.id;
+    await j(`/api/watchlists/${wlId}/items`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol: 'SHIB', note: 'smoke' }) });
+    const wlImp = await j(`/api/watchlists/${wlId}/import`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'PEPE, NOTREAL BONK' }) });
+    ok('watchlist import adds real symbols, skips unknown', wlImp.body.added.length === 2 && wlImp.body.skipped.length === 1, JSON.stringify(wlImp.body));
+    const wlView = await j(`/api/watchlists/${wlId}?spark=1`);
+    ok('watchlist view has live rows + summary', wlView.body.rows.length === 3 && wlView.body.rows.every(r => 'price' in r), `(${wlView.body.rows.map(r => r.symbol).join(',')})`);
+    const wlExp = await fetch(`${BASE}/api/watchlists/${wlId}/export`);
+    ok('watchlist export is plain symbol list', (await wlExp.text()).includes('PEPE'));
+    await j(`/api/watchlists/${wlId}/items/PEPE`, { method: 'DELETE' });
+    const wlView2 = await j(`/api/watchlists/${wlId}`);
+    ok('watchlist item remove works', wlView2.body.rows.length === 2);
+    await j(`/api/watchlists/${wlId}`, { method: 'DELETE' });
+
+    // Screener + presets
+    const scr = await j('/api/screener?type=crypto&maxPrice=0.05&sort=pct30d');
+    ok('screener filters crypto under $0.05', scr.status === 200 && scr.body.rows.every(r => r.type === 'crypto' && r.price <= 0.05), `(${scr.body.rows.length} rows)`);
+    const scrStocks = await j('/api/screener?type=stock&rsiMin=0&rsiMax=100');
+    ok('screener stock rows carry RSI from the 1y series', scrStocks.status === 200 && scrStocks.body.rows.length > 0 && scrStocks.body.rows.filter(r => typeof r.rsi === 'number').length >= scrStocks.body.rows.length * 0.9, `(${scrStocks.body.rows.length} stocks; without RSI: ${scrStocks.body.rows.filter(r => typeof r.rsi !== 'number').map(r => r.symbol).join(',') || 'none'})`);
+    const scrPreset = await j('/api/screener/presets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Smoke preset', params: { type: 'crypto', maxPrice: 0.01 } }) });
+    ok('screener preset save', scrPreset.body.ok === true);
+    const scrPresets = await j('/api/screener/presets');
+    ok('screener presets include builtins + saved', scrPresets.body.presets.some(p => p.id === 'top-movers') && scrPresets.body.presets.some(p => p.name === 'Smoke preset'));
+    const scrCsv = await fetch(`${BASE}/api/screener/export.csv?type=crypto&maxPrice=0.05`);
+    ok('screener CSV export', (await scrCsv.text()).startsWith('symbol,name,type'));
+
+    // Analytics + benchmark + journal
+    const ana = await j('/api/analytics');
+    ok('analytics returns stats + allocation + risk', ana.status === 200 && !!ana.body.stats && !!ana.body.allocation && !!ana.body.risk && Array.isArray(ana.body.curve));
+    ok('analytics per-source stats object present', typeof ana.body.stats.perSource === 'object');
+    const bench = await j('/api/analytics/benchmark?days=30');
+    if (bench.status === 200 && bench.body.series?.length > 5) ok('benchmark ^GSPC series real', typeof bench.body.benchmarkReturnPct === 'number', `(${bench.body.benchmarkReturnPct.toFixed(2)}% 30d)`);
+    else warn('benchmark unavailable from here', `status=${bench.status}`);
+    const jour = await j('/api/journal');
+    ok('journal returns FIFO pairs + stats', Array.isArray(jour.body.pairs) && !!jour.body.stats && Array.isArray(jour.body.openLots));
+    const jourCsv = await fetch(`${BASE}/api/journal/export.csv`);
+    ok('journal CSV export has header + rows', (await jourCsv.text()).includes('side,symbol'));
+    const eqCsv = await fetch(`${BASE}/api/analytics/equity.csv`);
+    ok('equity CSV export', (await eqCsv.text()).startsWith('ts,equity,cash'));
+    const weekly = await j('/api/reports/weekly');
+    ok('weekly report computes', weekly.body.periodDays === 7 && 'realizedPnl' in weekly.body);
+    const whatif = await j('/api/analytics/whatif', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pct: -10 }) });
+    ok('what-if shock computes shocked equity <= current', whatif.status === 200 && whatif.body.equityShocked <= whatif.body.equityNow + 1e-9, `(${whatif.body.equityNow} -> ${whatif.body.equityShocked})`);
+
+    // Alert rules: price_above at $0 fires on evaluate; snooze/pause/delete
+    const rule = await j('/api/alert-rules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'price_above', symbol: 'SHIB', params: { price: 0.0000001 } }) });
+    ok('alert rule create', rule.status === 200 && rule.body.rule.id > 0, JSON.stringify(rule.body).slice(0, 120));
+    const firedRes = await j('/api/alert-rules/evaluate', { method: 'POST' });
+    ok('alert rule fires on evaluate', firedRes.body.fired.some(f => f.ruleId === rule.body.rule.id), JSON.stringify(firedRes.body.fired).slice(0, 150));
+    const firedAgain = await j('/api/alert-rules/evaluate', { method: 'POST' });
+    ok('alert rule does not refire while state stays hit', !firedAgain.body.fired.some(f => f.ruleId === rule.body.rule.id));
+    const ruleSnooze = await j(`/api/alert-rules/${rule.body.rule.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ snoozeHours: 24 }) });
+    ok('alert rule snooze sets snoozed_until', ruleSnooze.body.rule.snoozed_until > Date.now());
+    await j(`/api/alert-rules/${rule.body.rule.id}`, { method: 'DELETE' });
+    const alertSearch = await j('/api/alerts/search?kind=rule');
+    ok('alert history search finds fired rule alerts', alertSearch.body.alerts.length >= 1);
+
+    // Market sections
+    const mov = await j('/api/market/overview');
+    ok('market overview shape (indices/sectors/breadth)', mov.status === 200 && mov.body.indices.length === 5 && mov.body.sectors.length === 11 && !!mov.body.breadth, mov.body.indices?.filter(i => i.ok).length + '/5 indices live');
+    const strips = await j('/api/market/strips');
+    ok('strips return futures/forex/yields/global groups', strips.status === 200 && strips.body.futures.length === 4 && strips.body.global.length === 5);
+    const opt = await j('/api/market/options/F');
+    ok('options endpoint is real chain OR honest unavailable', opt.status === 200 && typeof opt.body.available === 'boolean' && (opt.body.available ? Array.isArray(opt.body.calls) : /unavailable/i.test(opt.body.reason)), opt.body.available ? '(live chain)' : '(honest unavailable)');
+    const earn = await j('/api/market/earnings');
+    ok('earnings endpoint is real rows OR honest unavailable', earn.status === 200 && typeof earn.body.available === 'boolean' && (earn.body.available || /unavailable/i.test(earn.body.reason)));
+    const news = await j('/api/market/news');
+    ok('news endpoint returns RSS items with sources', news.status === 200 && Array.isArray(news.body.items) && news.body.sources.length === 2, `(${news.body.items.length} items)`);
+    const events = await j('/api/market/events/F');
+    ok('stock events endpoint answers (div/splits history)', events.status === 200 && typeof events.body.available === 'boolean');
+    const edgar = await j('/api/market/edgar/F');
+    if (edgar.status === 200 && edgar.body.cik) ok('EDGAR lookup for F returns real CIK + filing links', String(edgar.body.filingsUrl).includes('sec.gov'), `(CIK ${edgar.body.cik})`);
+    else warn('EDGAR lookup unavailable from here', `status=${edgar.status}`);
+    const insider = await j('/api/market/insider/F');
+    ok('insider Form 4 endpoint answers honestly', insider.status === 200 && typeof insider.body.available === 'boolean', insider.body.available ? `(${insider.body.filings.length} Form 4s)` : `(${(insider.body.reason || '').slice(0, 60)})`);
+    const cdetail = await j('/api/crypto-detail/SHIB');
+    if (cdetail.status === 200 && cdetail.body.ath > 0) ok('crypto supply/ATH block real (CoinGecko)', cdetail.body.circulatingSupply > 0, `(ATH ${cdetail.body.ath})`);
+    else warn('crypto detail unavailable from here', `status=${cdetail.status}`);
+    const analyst = await j('/api/market/analyst/F');
+    ok('analyst ratings honest-unavailable state', analyst.body.available === false && /crumb/i.test(analyst.body.reason));
+    const hist365 = await j('/api/history/SHIB?days=365');
+    if (hist365.status === 200 && hist365.body.indicators) ok('history 365d carries full indicator bundle', Array.isArray(hist365.body.indicators.rsi14) && !!hist365.body.indicators.macd && !!hist365.body.indicators.ichimoku, `(${hist365.body.prices.length} points)`);
+    else warn('history 365 unavailable from here', `status=${hist365.status}`);
+
+    // Annotations + checklist + thesis + compare
+    const ann = await j('/api/annotations/SHIB', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'smoke note', price: 0.000003 }) });
+    ok('annotation create', ann.body.ok === true && ann.body.id > 0);
+    const annList = await j('/api/annotations/SHIB');
+    ok('annotation list', annList.body.annotations.length === 1);
+    await j(`/api/annotations/${ann.body.id}`, { method: 'DELETE' });
+    const chk = await j('/api/checklist/SHIB', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item: 'Business model understood', checked: true }) });
+    ok('checklist item set', chk.body.ok === true);
+    const chkGet = await j('/api/checklist/SHIB');
+    ok('checklist persists', chkGet.body.items.find(i => i.item === 'Business model understood').checked === true);
+    const thesis = await j('/api/positions/SHIB/thesis', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ thesis: 'smoke thesis' }) });
+    ok('position thesis save', thesis.body.ok === true);
+    const cmp = await j('/api/compare?a=SHIB&b=PEPE');
+    ok('compare returns both assets with metrics', cmp.status === 200 && cmp.body.a.symbol === 'SHIB' && cmp.body.b.symbol === 'PEPE' && cmp.body.a.price > 0);
+
+    // Accounts: create + switch + deposit, then switch back to account 1
+    const acct = await j('/api/accounts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Smoke Aggressive', startingCash: 500 }) });
+    ok('second paper account created', acct.status === 200 && acct.body.account.startingCash === 500);
+    const sw = await j('/api/accounts/switch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: acct.body.account.id }) });
+    ok('account switch shows its own $500 cash', sw.body.portfolio.cash === 500 && sw.body.portfolio.positions.length === 0);
+    const dep = await j('/api/accounts/cash', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amount: 100, kind: 'deposit' }) });
+    ok('fake deposit lands + ledger', dep.body.cash === 600);
+    const led = await j('/api/accounts/ledger');
+    ok('cash ledger records open + deposit', led.body.entries.some(e => e.kind === 'open') && led.body.entries.some(e => e.kind === 'deposit'));
+    await j('/api/accounts/switch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 1 }) });
+
+    // CSV import round-trip on account 1 (balanced buy+sell at fixed prices)
+    const imp = await j('/api/journal/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ csv: 'ts,side,symbol,qty,price,source\n2026-12-20T00:00:00Z,buy,SHIB,1000000,0.000002,manual\n2026-12-21T00:00:00Z,sell,SHIB,1000000,0.000003,manual' }) });
+    ok('journal CSV import executes buy+sell', imp.body.imported === 2 && imp.body.errors.length === 0, JSON.stringify(imp.body));
+    const jour2 = await j('/api/journal');
+    const importedPair = jour2.body.pairs.find(p => p.symbol === 'SHIB' && Math.abs(p.pnl - 1) < 0.01);
+    ok('imported pair shows FIFO P/L of +$1.00', !!importedPair, importedPair ? `(pnl=${importedPair.pnl})` : '');
+    if (importedPair) {
+      const note = await j(`/api/trades/${importedPair.exitTradeId}/note`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ note: 'smoke journal note', tags: ['FOMO'] }) });
+      ok('journal note + mistake tag save', note.body.ok === true);
     }
 
     const alerts = await j('/api/alerts');

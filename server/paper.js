@@ -17,11 +17,20 @@ const DEFAULTS = {
   takeProfitPct: 40,
   buyMinScore: 55,
   scoreCollapse: 25,
+  maxDailyLossPct: 0,   // v3 kill switch: 0 = off; else block new buys when today's P/L <= -x%
+  alertOnTrade: true,   // v3 #58: alert on agent / graded-pick sim executions
+  alertDigest: false,   // v3 #59: batch rule alerts into one digest per cycle
 };
+
+function activeAccountId() { return Number(getSetting('account:activeId', 1)) || 1; }
+function accountRow(id) { return db.prepare('SELECT * FROM accounts WHERE id = ?').get(id || activeAccountId()); }
 
 function settings() {
   const out = {};
   for (const [k, d] of Object.entries(DEFAULTS)) out[k] = getSetting('cfg:' + k, d);
+  const acct = accountRow();
+  if (acct) out.startingCash = acct.starting_cash; // per-account starting balance (v3 #92)
+  out.activeAccountId = activeAccountId();
   return out;
 }
 function updateSettings(patch) {
@@ -31,36 +40,55 @@ function updateSettings(patch) {
   }
   return settings();
 }
-function cash() { return getSetting('account:cash', settings().startingCash); }
-function setCash(v) { setSetting('account:cash', v); }
+function cashKey(id) { return id === 1 ? 'account:cash' : `acct:${id}:cash`; }
+function cash() {
+  const id = activeAccountId();
+  const acct = accountRow(id);
+  return getSetting(cashKey(id), acct ? acct.starting_cash : settings().startingCash);
+}
+function setCash(v) { setSetting(cashKey(activeAccountId()), v); }
+function ledger(kind, amount, note) {
+  db.prepare('INSERT INTO cash_ledger (account_id, ts, kind, amount, note) VALUES (?,?,?,?,?)')
+    .run(activeAccountId(), Date.now(), kind, amount, note || null);
+}
 
-function recordTrade({ side, symbol, name, assetType, qty, price, source, rationale }) {
+function recordTrade({ side, symbol, name, assetType, qty, price, source, rationale, orderId, ts }) {
   const total = qty * price;
-  db.prepare('INSERT INTO trades (ts, side, symbol, name, asset_type, qty, price, total, source, rationale) VALUES (?,?,?,?,?,?,?,?,?,?)')
-    .run(Date.now(), side, symbol, name || symbol, assetType, qty, price, total, source, rationale || '');
-  return { side, symbol, qty, price, total };
+  const info = db.prepare('INSERT INTO trades (ts, side, symbol, name, asset_type, qty, price, total, source, rationale, account_id, order_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(ts || Date.now(), side, symbol, name || symbol, assetType, qty, price, total, source, rationale || '', activeAccountId(), orderId || null);
+  ledger(side === 'buy' ? 'trade-buy' : 'trade-sell', side === 'buy' ? -total : total, `${side} ${qty} ${symbol} @ ${price}`);
+  // #58: alert on any agent / graded-pick sim execution (manual trades already alert in manualTrade)
+  if (source !== 'manual' && settings().alertOnTrade) {
+    addAlert('sim-trade', symbol, `Sim trade executed (${source}): ${side} ${fmtQty(qty)} ${symbol} @ ${fmtPrice(price)}.`);
+  }
+  return { id: Number(info.lastInsertRowid), side, symbol, qty, price, total };
 }
 
 function applyBuy(symbol, name, assetType, qty, price) {
   const now = Date.now();
-  const pos = db.prepare('SELECT * FROM positions WHERE symbol = ?').get(symbol);
+  const acct = activeAccountId();
+  const pos = db.prepare('SELECT * FROM positions WHERE symbol = ? AND account_id = ?').get(symbol, acct);
   if (pos) {
     const newQty = pos.qty + qty;
     const avg = (pos.qty * pos.avg_cost + qty * price) / newQty;
-    db.prepare('UPDATE positions SET qty = ?, avg_cost = ?, updated_ts = ? WHERE symbol = ?').run(newQty, avg, now, symbol);
+    db.prepare('UPDATE positions SET qty = ?, avg_cost = ?, updated_ts = ? WHERE symbol = ? AND account_id = ?').run(newQty, avg, now, symbol, acct);
   } else {
-    db.prepare('INSERT INTO positions (symbol, name, asset_type, qty, avg_cost, opened_ts, updated_ts) VALUES (?,?,?,?,?,?,?)')
-      .run(symbol, name || symbol, assetType, qty, price, now, now);
+    db.prepare('INSERT INTO positions (account_id, symbol, name, asset_type, qty, avg_cost, opened_ts, updated_ts) VALUES (?,?,?,?,?,?,?,?)')
+      .run(acct, symbol, name || symbol, assetType, qty, price, now, now);
   }
 }
 function applySell(symbol, qty) {
-  const pos = db.prepare('SELECT * FROM positions WHERE symbol = ?').get(symbol);
+  const acct = activeAccountId();
+  const pos = db.prepare('SELECT * FROM positions WHERE symbol = ? AND account_id = ?').get(symbol, acct);
   if (!pos) return 0;
   const sellQty = Math.min(qty, pos.qty);
   const remaining = pos.qty - sellQty;
-  if (remaining <= 1e-12) db.prepare('DELETE FROM positions WHERE symbol = ?').run(symbol);
-  else db.prepare('UPDATE positions SET qty = ?, updated_ts = ? WHERE symbol = ?').run(remaining, Date.now(), symbol);
+  if (remaining <= 1e-12) db.prepare('DELETE FROM positions WHERE symbol = ? AND account_id = ?').run(symbol, acct);
+  else db.prepare('UPDATE positions SET qty = ?, updated_ts = ? WHERE symbol = ? AND account_id = ?').run(remaining, Date.now(), symbol, acct);
   return sellQty;
+}
+function positionOf(symbol) {
+  return db.prepare('SELECT * FROM positions WHERE symbol = ? AND account_id = ?').get(symbol, activeAccountId());
 }
 
 /** Manual paper trade from the UI. amountUsd for buys; qty or 'all' for sells. */
@@ -83,7 +111,7 @@ async function manualTrade({ symbol, side, amountUsd, qty }) {
     return t;
   }
   if (side === 'sell') {
-    const pos = db.prepare('SELECT * FROM positions WHERE symbol = ?').get(meta.symbol);
+    const pos = positionOf(meta.symbol);
     if (!pos) throw Object.assign(new Error(`No open position in ${meta.symbol}`), { status: 400 });
     const q = qty === 'all' || qty == null ? pos.qty : Math.min(Number(qty), pos.qty);
     if (!(q > 0)) throw Object.assign(new Error('qty must be > 0'), { status: 400 });
@@ -100,7 +128,7 @@ async function manualTrade({ symbol, side, amountUsd, qty }) {
 
 /** Live-valued portfolio: cash + positions marked to the latest feed prices. */
 async function portfolio() {
-  const rows = db.prepare('SELECT * FROM positions ORDER BY opened_ts').all();
+  const rows = db.prepare('SELECT * FROM positions WHERE account_id = ? ORDER BY opened_ts').all(activeAccountId());
   const positions = [];
   let positionsValue = 0, costBasis = 0, priceErrors = [];
   for (const p of rows) {
@@ -128,12 +156,19 @@ async function portfolio() {
 }
 
 function tradeLog(limit = 100) {
-  return db.prepare('SELECT * FROM trades ORDER BY ts DESC LIMIT ?').all(Math.min(limit, 500));
+  return db.prepare('SELECT * FROM trades WHERE account_id = ? ORDER BY ts DESC LIMIT ?').all(activeAccountId(), Math.min(limit, 500));
+}
+function allTrades() {
+  return db.prepare('SELECT * FROM trades WHERE account_id = ? ORDER BY ts ASC').all(activeAccountId());
 }
 
 function resetAccount() {
-  db.exec('DELETE FROM positions; DELETE FROM trades;');
+  const acct = activeAccountId();
+  db.prepare('DELETE FROM positions WHERE account_id = ?').run(acct);
+  db.prepare('DELETE FROM trades WHERE account_id = ?').run(acct);
+  db.prepare("UPDATE orders SET status = 'cancelled', updated_ts = ? WHERE account_id = ? AND status IN ('working','triggered','partial')").run(Date.now(), acct);
   setCash(settings().startingCash);
+  ledger('reset', settings().startingCash, 'Account reset to starting balance');
   addAlert('system', null, `Paper account reset to $${settings().startingCash.toFixed(2)} cash.`);
 }
 
@@ -145,4 +180,4 @@ function fmtPrice(p) {
 }
 function fmtQty(q) { return q >= 1000 ? Math.floor(q).toLocaleString('en-US') : Number(q.toFixed(4)).toString(); }
 
-module.exports = { settings, updateSettings, cash, setCash, manualTrade, portfolio, tradeLog, resetAccount, recordTrade, applyBuy, applySell, fmtPrice, fmtQty, DEFAULTS };
+module.exports = { settings, updateSettings, cash, setCash, manualTrade, portfolio, tradeLog, allTrades, resetAccount, recordTrade, applyBuy, applySell, positionOf, activeAccountId, accountRow, ledger, fmtPrice, fmtQty, DEFAULTS };

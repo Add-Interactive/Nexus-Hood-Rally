@@ -97,12 +97,12 @@ async function cryptoHistory(coingeckoId, days, { withOhlc = true } = {}) {
 
 /** Yahoo chart series for a stock symbol. rangeDays -> yahoo range string. */
 async function yahooChart(symbol, rangeDays) {
-  const range = rangeDays <= 2 ? '5d' : rangeDays <= 7 ? '5d' : rangeDays <= 31 ? '1mo' : rangeDays <= 92 ? '3mo' : '6mo';
+  const range = rangeDays <= 2 ? '5d' : rangeDays <= 7 ? '5d' : rangeDays <= 31 ? '1mo' : rangeDays <= 92 ? '3mo' : rangeDays <= 182 ? '6mo' : '1y';
   const interval = rangeDays <= 2 ? '30m' : '1d';
   const key = `yh:${symbol}:${range}:${interval}`;
   const hit = cacheGet(key);
   if (hit) return hit;
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${interval}&includePrePost=false`;
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${interval}&includePrePost=false&events=div,split`;
   const data = await fetchJson(url, 'yahoo');
   const result = data?.chart?.result?.[0];
   if (!result) throw new Error('Yahoo: empty chart result');
@@ -118,9 +118,20 @@ async function yahooChart(symbol, rangeDays) {
   }
   const volumes = ts.map((t, i) => ({ t: t * 1000, volume: q.volume?.[i] || 0 })).filter(v => v.volume > 0);
   const meta = result.meta || {};
+  const ev = result.events || {};
+  const dividends = Object.values(ev.dividends || {}).map(d => ({ t: d.date * 1000, amount: d.amount }));
+  const splits = Object.values(ev.splits || {}).map(sp => ({ t: sp.date * 1000, numerator: sp.numerator, denominator: sp.denominator, splitRatio: sp.splitRatio }));
   return cacheSet(key, 60_000, {
     prices: points, candles, volumes, source: 'Yahoo Finance',
     metaPrice: meta.regularMarketPrice, metaPrevClose: meta.chartPreviousClose,
+    meta: {
+      price: meta.regularMarketPrice, prevClose: meta.chartPreviousClose,
+      dayHigh: meta.regularMarketDayHigh, dayLow: meta.regularMarketDayLow,
+      volume: meta.regularMarketVolume, fiftyTwoWeekHigh: meta.fiftyTwoWeekHigh,
+      fiftyTwoWeekLow: meta.fiftyTwoWeekLow, name: meta.longName || meta.shortName || symbol,
+      exchange: meta.fullExchangeName || meta.exchangeName,
+    },
+    dividends, splits,
   });
 }
 
@@ -186,6 +197,27 @@ async function stockScanRow(stock) {
   };
 }
 
+/** Generic Yahoo quote for ANY Yahoo symbol (indices, futures, forex, ETFs).
+ *  Real chart-API data; used by the market strips. Cached via yahooChart. */
+async function yahooQuote(symbol, rangeDays = 5) {
+  const chart = await yahooChart(symbol, rangeDays);
+  const last = chart.prices[chart.prices.length - 1];
+  const prev = chart.prices[chart.prices.length - 2];
+  if (!last) throw new Error(`Yahoo: no data for ${symbol}`);
+  const price = chart.metaPrice ?? last.price;
+  const prevClose = chart.metaPrevClose ?? (prev ? prev.price : null);
+  return {
+    symbol, name: chart.meta?.name || symbol, source: 'Yahoo Finance',
+    price, prevClose,
+    pct24h: prevClose ? ((price - prevClose) / prevClose) * 100 : null,
+    dayHigh: chart.meta?.dayHigh ?? null, dayLow: chart.meta?.dayLow ?? null,
+    volume: chart.meta?.volume ?? null,
+    fiftyTwoWeekHigh: chart.meta?.fiftyTwoWeekHigh ?? null,
+    fiftyTwoWeekLow: chart.meta?.fiftyTwoWeekLow ?? null,
+    asOf: Date.now(),
+  };
+}
+
 /** Latest price for any universe asset (used by trades, picks, positions). */
 async function getQuote(symbol) {
   const meta = lookup(symbol);
@@ -227,4 +259,202 @@ function marketStatus() {
   return { stocksOpen: open, cryptoOpen: true, label: open ? 'Market Open' : 'Market Closed · Crypto 24/7', asOf: Date.now() };
 }
 
-module.exports = { cryptoMarkets, cryptoHistory, yahooChart, stockScanRow, getQuote, getHistory, lookup, universeList, feedHealth, marketStatus, universe };
+/* ================= v3 feeds =================
+ * Options / earnings / analyst data: Yahoo's quoteSummary + options APIs
+ * require a cookie crumb that Yahoo refuses to issue to this client
+ * (verified live: "Unauthorized / Invalid Crumb"), and Nasdaq's calendar
+ * API does not answer keyless requests from here. Those endpoints return
+ * an HONEST unavailable state — never fabricated rows. */
+
+/** Options chain attempt (Yahoo v7). Returns {available:false, reason} when blocked. */
+async function getOptions(symbol) {
+  const key = `opt:${symbol}`;
+  const hit = cacheGet(key);
+  if (hit) return hit;
+  try {
+    const data = await fetchJson(`https://query1.finance.yahoo.com/v7/finance/options/${encodeURIComponent(symbol)}`, 'yahoo');
+    const result = data?.optionChain?.result?.[0];
+    if (!result) throw new Error('empty option chain');
+    const exp = (result.expirationDates || []).map(t => new Date(t * 1000).toISOString().slice(0, 10));
+    const o = (result.options || [])[0] || {};
+    const mapOpt = (x) => ({ strike: x.strike, last: x.lastPrice, bid: x.bid, ask: x.ask, iv: x.impliedVolatility != null ? x.impliedVolatility * 100 : null, openInterest: x.openInterest, volume: x.volume, inTheMoney: x.inTheMoney });
+    return cacheSet(key, 300_000, { available: true, symbol, source: 'Yahoo Finance', expirations: exp, calls: (o.calls || []).map(mapOpt), puts: (o.puts || []).map(mapOpt), asOf: Date.now() });
+  } catch (err) {
+    return cacheSet(key, 300_000, { available: false, symbol, source: 'Yahoo Finance', reason: `Options feed unavailable from free source: Yahoo's options API requires a session crumb it will not issue to keyless clients (${err.message}). No chain data is shown rather than invented data.`, asOf: Date.now() });
+  }
+}
+
+/** Earnings calendar attempt (Nasdaq public calendar API), next 14 days.
+ *  Returns real rows when Nasdaq answers; otherwise honest unavailable. */
+async function getEarnings(symbols) {
+  const key = 'earn:14d';
+  const hit = cacheGet(key);
+  if (hit) return hit;
+  const wanted = symbols ? new Set(symbols.map(x => x.toUpperCase())) : null;
+  const rows = [];
+  let answered = false;
+  for (let d = 0; d < 14; d++) {
+    const date = new Date(Date.now() + d * 86400_000).toISOString().slice(0, 10);
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 8000);
+      const res = await fetch(`https://api.nasdaq.com/api/calendar/earnings?date=${date}`, { headers: { 'User-Agent': UA, Accept: 'application/json', Referer: 'https://www.nasdaq.com/market-activity/earnings' }, signal: ctrl.signal });
+      clearTimeout(t);
+      if (!res.ok) continue;
+      const data = await res.json().catch(() => null);
+      const dayRows = data?.data?.rows;
+      if (!Array.isArray(dayRows)) continue;
+      answered = true;
+      for (const r of dayRows) {
+        if (wanted && !wanted.has(String(r.symbol || '').toUpperCase())) continue;
+        rows.push({ date, symbol: r.symbol, name: r.name, time: r.time || null, epsForecast: r.epsForecast || null, source: 'Nasdaq' });
+      }
+    } catch { /* try next day */ }
+  }
+  const out = answered
+    ? { available: true, source: 'Nasdaq earnings calendar', rows, asOf: Date.now() }
+    : { available: false, source: 'Nasdaq earnings calendar', rows: [], reason: 'Earnings feed unavailable from free source: the Nasdaq calendar API did not answer keyless requests. No earnings dates are shown rather than invented dates.', asOf: Date.now() };
+  return cacheSet(key, 6 * 3600_000, out);
+}
+
+/** Standing market news from public RSS (CNBC markets + CoinTelegraph).
+ *  Both verified live from this environment; CoinDesk RSS is bot-walled. */
+const NEWS_SOURCES = [
+  { name: 'CNBC Markets', url: 'https://www.cnbc.com/id/100003114/device/rss/rss.html' },
+  { name: 'CoinTelegraph', url: 'https://cointelegraph.com/rss' },
+];
+function parseRss(xml, sourceName) {
+  const items = [];
+  const blocks = xml.split('<item>').slice(1, 40);
+  for (const b of blocks) {
+    const pick = (tag) => {
+      const m = b.match(new RegExp(`<${tag}>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?</${tag}>`));
+      return m ? m[1].trim() : null;
+    };
+    const title = pick('title');
+    const link = pick('link');
+    const date = pick('pubDate');
+    if (title && link) items.push({ title: title.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'), url: link, source: sourceName, ts: date ? new Date(date).getTime() : null });
+  }
+  return items;
+}
+async function getNews(limit = 30) {
+  const key = 'news:rss';
+  const hit = cacheGet(key);
+  if (hit) return hit;
+  const all = [];
+  const errors = [];
+  for (const src of NEWS_SOURCES) {
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 12000);
+      const res = await fetch(src.url, { headers: { 'User-Agent': UA }, signal: ctrl.signal });
+      clearTimeout(t);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const xml = await res.text();
+      if (!xml.includes('<item>')) throw new Error('no RSS items (possibly bot-walled)');
+      all.push(...parseRss(xml, src.name));
+    } catch (e) { errors.push(`${src.name}: ${e.message}`); }
+  }
+  all.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  return cacheSet(key, 600_000, { items: all.slice(0, limit), errors, sources: NEWS_SOURCES.map(x => x.name), asOf: Date.now() });
+}
+
+/** Crypto market context: BTC/ETH dominance + totals (CoinGecko /global). */
+async function cryptoGlobal() {
+  const key = 'cg:global';
+  const hit = cacheGet(key);
+  if (hit) return hit;
+  const data = await fetchJson('https://api.coingecko.com/api/v3/global', 'coingecko');
+  const d = data.data || {};
+  return cacheSet(key, 300_000, {
+    source: 'CoinGecko',
+    btcDominance: d.market_cap_percentage?.btc ?? null,
+    ethDominance: d.market_cap_percentage?.eth ?? null,
+    totalMarketCapUsd: d.total_market_cap?.usd ?? null,
+    totalVolumeUsd: d.total_volume?.usd ?? null,
+    marketCapChange24hPct: d.market_cap_change_percentage_24h_usd ?? null,
+    asOf: Date.now(),
+  });
+}
+
+/** Crypto Fear & Greed index (alternative.me free API — verified live). */
+async function fearGreed() {
+  const key = 'fng';
+  const hit = cacheGet(key);
+  if (hit) return hit;
+  const data = await fetchJson('https://api.alternative.me/fng/?limit=1', 'coingecko').catch(() => null);
+  const row = data?.data?.[0];
+  if (!row) return { available: false, source: 'alternative.me', reason: 'Fear & Greed feed did not answer.' };
+  return cacheSet(key, 1800_000, { available: true, source: 'alternative.me', value: Number(row.value), classification: row.value_classification, asOf: Number(row.timestamp) * 1000 });
+}
+
+/** CoinGecko coin detail: supply + ATH block for reports (#71). */
+async function cryptoDetail(coingeckoId) {
+  const key = `cg:detail:${coingeckoId}`;
+  const hit = cacheGet(key);
+  if (hit) return hit;
+  const d = await fetchJson(`https://api.coingecko.com/api/v3/coins/${coingeckoId}?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false`, 'coingecko');
+  const md = d.market_data || {};
+  return cacheSet(key, 600_000, {
+    source: 'CoinGecko',
+    circulatingSupply: md.circulating_supply ?? null,
+    totalSupply: md.total_supply ?? null,
+    maxSupply: md.max_supply ?? null,
+    ath: md.ath?.usd ?? null,
+    athChangePct: md.ath_change_percentage?.usd ?? null,
+    athDate: md.ath_date?.usd ?? null,
+    marketCapRank: d.market_cap_rank ?? null,
+    asOf: Date.now(),
+  });
+}
+
+/* --- SEC EDGAR (keyless, real): CIK map, filing links, Form 4 insider --- */
+let edgarMap = null;
+async function edgarTickers() {
+  if (edgarMap) return edgarMap;
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 15000);
+  const res = await fetch('https://www.sec.gov/files/company_tickers.json', { headers: { 'User-Agent': 'NexusHoodRally research contact@example.com' }, signal: ctrl.signal });
+  clearTimeout(t);
+  if (!res.ok) throw new Error(`EDGAR tickers HTTP ${res.status}`);
+  const rows = await res.json();
+  edgarMap = new Map(Object.values(rows).map(r => [r.ticker, { cik: r.cik_str, title: r.title }]));
+  return edgarMap;
+}
+async function edgarFor(symbol) {
+  const map = await edgarTickers();
+  const row = map.get(String(symbol).toUpperCase());
+  if (!row) return null;
+  const cikPadded = String(row.cik).padStart(10, '0');
+  return {
+    cik: row.cik, company: row.title, source: 'SEC EDGAR',
+    filingsUrl: `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${cikPadded}&type=&dateb=&owner=include&count=40`,
+    browseUrl: `https://www.sec.gov/edgar/browse/?CIK=${row.cik}&owner=exclude`,
+    cikPadded,
+  };
+}
+async function edgarInsider(symbol, limit = 10) {
+  let info = null;
+  try { info = await edgarFor(symbol); } catch (e) { return { available: false, source: 'SEC EDGAR', reason: `EDGAR lookup failed: ${e.message}` }; }
+  if (!info) return { available: false, reason: `No EDGAR CIK found for ${symbol}.` };
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 15000);
+  const res = await fetch(`https://data.sec.gov/submissions/CIK${info.cikPadded}.json`, { headers: { 'User-Agent': 'NexusHoodRally research contact@example.com' }, signal: ctrl.signal });
+  clearTimeout(t);
+  if (!res.ok) throw new Error(`EDGAR submissions HTTP ${res.status}`);
+  const data = await res.json();
+  const recent = data.filings?.recent || {};
+  const out = [];
+  for (let i = 0; i < (recent.form || []).length && out.length < limit; i++) {
+    if (recent.form[i] === '4') {
+      out.push({
+        form: '4', filed: recent.filingDate[i], reportDate: recent.reportDate[i] || null,
+        url: `https://www.sec.gov/Archives/edgar/data/${info.cik}/${String(recent.accessionNumber[i]).replace(/-/g, '')}/${recent.primaryDocument[i]}`,
+      });
+    }
+  }
+  return { available: true, source: 'SEC EDGAR Form 4', company: info.company, filings: out, asOf: Date.now() };
+}
+
+module.exports = { cryptoMarkets, cryptoHistory, yahooChart, yahooQuote, stockScanRow, getQuote, getHistory, getOptions, getEarnings, getNews, cryptoGlobal, fearGreed, cryptoDetail, edgarFor, edgarInsider, lookup, universeList, feedHealth, marketStatus, universe };

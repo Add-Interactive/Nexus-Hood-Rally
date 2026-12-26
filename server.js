@@ -12,6 +12,11 @@ const feeds = require('./server/feeds');
 const paper = require('./server/paper');
 const agent = require('./server/agent');
 const utility = require('./server/utility');
+const indicators = require('./server/indicators');
+const orders = require('./server/orders');
+const pro = require('./server/pro');
+const market = require('./server/market');
+const live = require('./server/live');
 
 const app = express();
 app.use(express.json({ limit: '256kb' }));
@@ -25,7 +30,7 @@ const badReq = (msg) => Object.assign(new Error(msg), { status: 400 });
 
 app.get('/api/health', (req, res) => {
   res.json({
-    ok: true, app: 'nexus-hood-rally', version: '1.0.0', time: new Date().toISOString(),
+    ok: true, app: 'nexus-hood-rally', version: '3.0.0', time: new Date().toISOString(),
     paperOnly: true,
     feeds: feeds.feedHealth,
     lastScanTs: agent.getLastScan()?.ts || null,
@@ -69,7 +74,7 @@ app.get('/api/quote/:symbol', wrap(async (req, res) => {
   res.json(await feeds.getQuote(req.params.symbol));
 }));
 app.get('/api/history/:symbol', wrap(async (req, res) => {
-  const days = [1, 7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+  const days = [1, 7, 30, 90, 180, 365].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
   const hist = await feeds.getHistory(req.params.symbol, days);
   const meta = feeds.lookup(req.params.symbol);
   // SMA(10) overlay computed server-side from closes
@@ -79,7 +84,14 @@ app.get('/api/history/:symbol', wrap(async (req, res) => {
     const slice = closes.slice(i - 9, i + 1);
     return { t: p.t, value: slice.reduce((a, b) => a + b, 0) / 10 };
   });
-  res.json({ symbol: meta.symbol, name: meta.name, type: meta.type, days, ...hist, sma });
+  // v3: full indicator bundle when candles exist
+  let bundle = null;
+  if (hist.candles && hist.candles.length) {
+    const volByT = new Map((hist.volumes || []).map(v => [v.t, v.volume]));
+    const candles = hist.candles.map(c => ({ ...c, volume: volByT.get(c.t) || 0 }));
+    bundle = indicators.bundle(candles);
+  }
+  res.json({ symbol: meta.symbol, name: meta.name, type: meta.type, days, ...hist, sma, indicators: bundle });
 }));
 
 /* ---------------- Paper trading ---------------- */
@@ -194,6 +206,202 @@ app.put('/api/settings', (req, res) => {
   res.json(next);
 });
 
+/* ================= v3: Live stream (SSE) ================= */
+app.get('/api/stream', (req, res) => live.sseHandler(req, res));
+app.get('/api/freshness', (req, res) => res.json(live.freshness()));
+app.post('/api/live/cycle', wrap(async (req, res) => res.json(await live.cycle())));
+
+/* ================= v3: Orders + fill engine ================= */
+app.get('/api/orders', (req, res) => res.json({ orders: orders.listOrders(req.query.status), slippagePct: orders.slippagePct(), types: orders.TYPES }));
+app.post('/api/orders', wrap(async (req, res) => {
+  const { order, fill } = await orders.placeOrder(req.body || {});
+  res.json({ ok: true, order, fill, portfolio: await paper.portfolio() });
+}));
+app.post('/api/orders/oco', wrap(async (req, res) => {
+  const { a, b } = req.body || {};
+  if (!a || !b) throw badReq('OCO requires two order legs {a, b}');
+  res.json({ ok: true, ...(await orders.placeOco(a, b)) });
+}));
+app.get('/api/orders/:id/events', (req, res) => res.json({ events: orders.orderEvents(req.params.id) }));
+app.post('/api/orders/:id/cancel', (req, res) => {
+  try { res.json({ ok: true, order: orders.cancelOrder(req.params.id) }); }
+  catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+app.patch('/api/orders/:id', (req, res) => {
+  try { res.json({ ok: true, order: orders.modifyOrder(req.params.id, req.body || {}) }); }
+  catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+app.post('/api/orders/evaluate', wrap(async (req, res) => res.json({ fills: await orders.evaluateOrders() })));
+app.get('/api/risk/kill-switch', wrap(async (req, res) => res.json(await orders.dailyLossState())));
+app.put('/api/risk/slippage', (req, res) => {
+  const v = Number((req.body || {}).slippagePct);
+  if (![0, 0.1, 0.5].includes(v)) return res.status(400).json({ error: 'slippagePct must be 0, 0.1 or 0.5' });
+  const { setSetting } = require('./server/db');
+  setSetting('cfg:slippagePct', v);
+  res.json({ ok: true, slippagePct: v });
+});
+
+/* ================= v3: Watchlists ================= */
+app.get('/api/watchlists', (req, res) => res.json({ watchlists: pro.listWatchlists() }));
+app.post('/api/watchlists', (req, res) => {
+  try { res.json({ ok: true, watchlist: pro.createWatchlist((req.body || {}).name) }); }
+  catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+app.delete('/api/watchlists/:id', (req, res) => res.json(pro.deleteWatchlist(req.params.id)));
+app.get('/api/watchlists/:id', wrap(async (req, res) => res.json(await pro.watchlistView(req.params.id, { spark: req.query.spark === '1' }))));
+app.post('/api/watchlists/:id/items', (req, res) => {
+  try { res.json(pro.addWatchItem(req.params.id, (req.body || {}).symbol, (req.body || {}).note)); }
+  catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+app.delete('/api/watchlists/:id/items/:symbol', (req, res) => res.json(pro.removeWatchItem(req.params.id, req.params.symbol)));
+app.post('/api/watchlists/:id/import', (req, res) => {
+  try { res.json(pro.importWatchlist(req.params.id, (req.body || {}).text)); }
+  catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+app.get('/api/watchlists/:id/export', (req, res) => {
+  const items = pro.watchlistItems(req.params.id);
+  res.type('text/plain').send(items.map(i => i.symbol).join('\n'));
+});
+app.get('/api/recent', (req, res) => res.json({ symbols: pro.listRecent() }));
+app.post('/api/recent', (req, res) => { pro.touchRecent((req.body || {}).symbol); res.json({ ok: true }); });
+
+/* ================= v3: Screener ================= */
+app.get('/api/screener/presets', (req, res) => res.json({ presets: pro.listScreenerPresets() }));
+app.post('/api/screener/presets', (req, res) => {
+  try { res.json(pro.saveScreenerPreset((req.body || {}).name, (req.body || {}).params)); }
+  catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+app.delete('/api/screener/presets/:id', (req, res) => res.json(pro.deleteScreenerPreset(req.params.id)));
+app.get('/api/screener', wrap(async (req, res) => {
+  let params = { ...req.query };
+  if (req.query.preset && pro.SCREENER_PRESETS[req.query.preset]) params = { ...pro.SCREENER_PRESETS[req.query.preset].params, ...params };
+  delete params.preset;
+  res.json(await pro.runScreener(params));
+}));
+app.get('/api/screener/export.csv', wrap(async (req, res) => {
+  const { rows } = await pro.runScreener({ ...req.query });
+  res.type('text/csv').send(pro.rowsToCsv(rows));
+}));
+app.get('/api/market/sector-rotation', wrap(async (req, res) => res.json({ sectors: await pro.sectorRotation() })));
+
+/* ================= v3: Market sections ================= */
+app.get('/api/market/overview', wrap(async (req, res) => res.json(await market.overview())));
+app.get('/api/market/strips', wrap(async (req, res) => res.json(await market.strips())));
+app.get('/api/market/options/:symbol', wrap(async (req, res) => res.json(await feeds.getOptions(req.params.symbol.toUpperCase()))));
+app.get('/api/market/earnings', wrap(async (req, res) => {
+  const syms = req.query.symbols ? String(req.query.symbols).split(',') : null;
+  res.json(await feeds.getEarnings(syms));
+}));
+app.get('/api/market/events/:symbol', wrap(async (req, res) => res.json(await market.stockEvents(req.params.symbol))));
+app.get('/api/market/news', wrap(async (req, res) => {
+  const data = await feeds.getNews();
+  let items = data.items;
+  if (req.query.source) items = items.filter(i => i.source === req.query.source);
+  if (req.query.q) items = items.filter(i => i.title.toLowerCase().includes(String(req.query.q).toLowerCase()));
+  res.json({ ...data, items });
+}));
+app.get('/api/market/analyst/:symbol', (req, res) => res.json({ symbol: req.params.symbol.toUpperCase(), ...market.HONEST.analyst }));
+app.get('/api/market/short-interest/:symbol', (req, res) => res.json({ symbol: req.params.symbol.toUpperCase(), ...market.HONEST.shortInterest }));
+app.get('/api/market/ipo-calendar', (req, res) => res.json(market.HONEST.ipo));
+app.get('/api/market/splits-calendar', (req, res) => res.json(market.HONEST.splitsForward));
+app.get('/api/market/economic-calendar', (req, res) => res.json(market.HONEST.economicCalendar));
+app.get('/api/market/edgar/:symbol', wrap(async (req, res) => {
+  try {
+    const info = await feeds.edgarFor(req.params.symbol);
+    if (!info) return res.json({ available: false, symbol: req.params.symbol.toUpperCase(), reason: `No EDGAR-listed company matches ${req.params.symbol} (crypto or not SEC-registered).` });
+    res.json({ available: true, ...info });
+  } catch (e) {
+    res.json({ available: false, symbol: req.params.symbol.toUpperCase(), reason: `EDGAR lookup failed: ${e.message}` });
+  }
+}));
+app.get('/api/market/insider/:symbol', wrap(async (req, res) => res.json(await feeds.edgarInsider(req.params.symbol.toUpperCase()))));
+app.get('/api/crypto-detail/:symbol', wrap(async (req, res) => {
+  const meta = feeds.lookup(req.params.symbol.toUpperCase());
+  if (!meta || meta.type !== 'crypto') throw badReq('Not a crypto symbol in the universe');
+  res.json({ symbol: meta.symbol, ...(await feeds.cryptoDetail(meta.coingeckoId)) });
+}));
+
+/* ================= v3: Analytics ================= */
+app.get('/api/analytics', wrap(async (req, res) => res.json(await pro.analytics())));
+app.get('/api/analytics/benchmark', wrap(async (req, res) => {
+  const days = [7, 30, 90, 180, 365].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+  res.json(await pro.benchmark(days));
+}));
+app.get('/api/analytics/equity.csv', (req, res) => res.type('text/csv').send(pro.equityCsv()));
+app.post('/api/analytics/whatif', wrap(async (req, res) => {
+  const pct = Number((req.body || {}).pct);
+  if (Number.isNaN(pct) || Math.abs(pct) > 90) throw badReq('pct must be a number in [-90, 90]');
+  res.json(await pro.whatIf(pct, !!(req.body || {}).useBeta));
+}));
+app.get('/api/reports/weekly', (req, res) => res.json(pro.weeklyReport()));
+
+/* ================= v3: Alert rules ================= */
+app.get('/api/alert-rules', (req, res) => res.json({ rules: pro.listRules(), kinds: pro.RULE_KINDS }));
+app.post('/api/alert-rules', (req, res) => {
+  try { res.json({ ok: true, rule: pro.createRule(req.body || {}) }); }
+  catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+app.patch('/api/alert-rules/:id', (req, res) => {
+  try { res.json({ ok: true, rule: pro.updateRule(req.params.id, req.body || {}) }); }
+  catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+app.delete('/api/alert-rules/:id', (req, res) => res.json(pro.deleteRule(req.params.id)));
+app.post('/api/alert-rules/evaluate', wrap(async (req, res) => res.json({ fired: await pro.evaluateAlertRules() })));
+app.get('/api/alerts/search', (req, res) => {
+  res.json({ alerts: pro.listAlertsFiltered({ kind: req.query.kind, q: req.query.q, limit: req.query.limit }) });
+});
+
+/* ================= v3: Journal ================= */
+app.get('/api/journal', (req, res) => res.json(pro.journal()));
+app.get('/api/journal/export.csv', (req, res) => res.type('text/csv').send(pro.tradesCsv()));
+app.put('/api/trades/:id/note', (req, res) => res.json(pro.setTradeNote(req.params.id, (req.body || {}).note, (req.body || {}).tags)));
+app.post('/api/journal/import', (req, res) => {
+  try { res.json(pro.importTradesCsv((req.body || {}).csv)); }
+  catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+app.get('/api/journal/review/:exitTradeId', wrap(async (req, res) => {
+  const j = pro.journal();
+  const pair = j.pairs.find(p => p.exitTradeId === Number(req.params.exitTradeId));
+  if (!pair) throw badReq('Closed trade not found');
+  const hist = await feeds.getHistory(pair.symbol, 90).catch(() => null);
+  res.json({ pair, history: hist });
+}));
+
+/* ================= v3: Accounts ================= */
+app.get('/api/accounts', (req, res) => res.json({ accounts: pro.listAccounts(), activeAccountId: paper.activeAccountId() }));
+app.post('/api/accounts', (req, res) => {
+  try { res.json({ ok: true, account: pro.createAccount((req.body || {}).name, (req.body || {}).startingCash) }); }
+  catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+app.post('/api/accounts/switch', wrap(async (req, res) => {
+  pro.switchAccount((req.body || {}).id);
+  res.json({ ok: true, portfolio: await paper.portfolio() });
+}));
+app.post('/api/accounts/cash', (req, res) => {
+  try { res.json({ ok: true, ...pro.cashActivity((req.body || {}).amount, (req.body || {}).kind) }); }
+  catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+app.get('/api/accounts/ledger', (req, res) => res.json({ entries: pro.listLedger(req.query.limit) }));
+
+/* ================= v3: Annotations / checklist / thesis / compare ================= */
+app.get('/api/annotations/:symbol', (req, res) => res.json({ annotations: pro.listAnnotations(req.params.symbol) }));
+app.post('/api/annotations/:symbol', (req, res) => {
+  const b = req.body || {};
+  res.json({ ok: true, ...pro.addAnnotation(req.params.symbol, b.text, b.price) });
+});
+app.delete('/api/annotations/:id', (req, res) => res.json(pro.deleteAnnotation(req.params.id)));
+app.get('/api/checklist/:symbol', (req, res) => res.json({ items: pro.getChecklist(req.params.symbol) }));
+app.post('/api/checklist/:symbol', (req, res) => {
+  try { res.json(pro.setChecklistItem(req.params.symbol, (req.body || {}).item, (req.body || {}).checked)); }
+  catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+app.get('/api/positions/:symbol/thesis', (req, res) => res.json({ symbol: req.params.symbol.toUpperCase(), thesis: pro.getThesis(req.params.symbol) }));
+app.put('/api/positions/:symbol/thesis', (req, res) => res.json(pro.setThesis(req.params.symbol, (req.body || {}).thesis)));
+app.get('/api/compare', wrap(async (req, res) => {
+  if (!req.query.a || !req.query.b) throw badReq('compare requires ?a=SYM&b=SYM');
+  res.json(await pro.compareAssets(req.query.a, req.query.b));
+}));
+
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
 const PORT = Number(process.env.PORT || 4173);
@@ -201,6 +409,7 @@ if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`Nexus Hood Rally running at http://localhost:${PORT} (PAPER TRADING ONLY)`);
     agent.start();
+    live.start();
   });
 }
 module.exports = app;
