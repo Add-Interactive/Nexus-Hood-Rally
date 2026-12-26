@@ -346,6 +346,31 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       ok('economic-calendar endpoint stays the honest placeholder without a FRED key', econCal.body.available === false && /FRED/i.test(econCal.body.reason || ''));
     }
 
+    /* ================= v5 UI/UX pass ================= */
+    const pubDir = path.join(__dirname, '..', 'public');
+    const html5 = fs.readFileSync(path.join(pubDir, 'index.html'), 'utf8');
+    const css5 = fs.readFileSync(path.join(pubDir, 'style.css'), 'utf8') + fs.readFileSync(path.join(pubDir, 'pro.css'), 'utf8');
+    const appJs5 = fs.readFileSync(path.join(pubDir, 'app.js'), 'utf8');
+    const proJs5 = fs.readFileSync(path.join(pubDir, 'pro.js'), 'utf8');
+    const health5 = await j('/api/health');
+    ok('health reports version 5.0.0 + paperOnly', health5.body.version === '5.0.0' && health5.body.paperOnly === true, `(v${health5.body.version})`);
+    ok('v5 task nav groups present (Trade / Research / Watch / Markets)',
+      ['Trade', 'Research', 'Watch', 'Markets'].every(g => html5.includes(`tn-label">${g}<`)) && html5.includes('id="taskNav"'));
+    ok('v5 sticky head + always-visible focus chip + account strip line',
+      html5.includes('class="sticky-head"') && html5.includes('id="focusChip"') && html5.includes('id="focusSym"') && html5.includes('id="topCashLine"'));
+    const widgetClasses = ['w-account', 'w-chart', 'w-trade', 'w-positions', 'w-orders', 'w-utility', 'w-spotlight', 'w-scanner', 'w-watch', 'w-watchpro', 'w-alertcentre', 'w-screener', 'w-market', 'w-strips', 'w-analytics', 'w-research', 'w-news', 'w-suggest', 'w-picks', 'w-log', 'w-alerts', 'w-journal', 'w-accounts', 'w-freshness'];
+    ok('v5 every widget has an explicit grid-column span (no span-1 dead layout)',
+      widgetClasses.every(c => new RegExp('\\.' + c + '\\s*\\{[^}]*grid-column').test(css5)),
+      `(${widgetClasses.length} widgets)`);
+    ok('v5 grid sizes widgets to content (align-items:start kills row-stretch dead space)',
+      /\.grid\{[^}]*align-items:start/.test(css5));
+    ok('v5 trade panel primary actions (alert + watchlist + amount chips)',
+      html5.includes('id="alertBtn"') && html5.includes('id="watchBtn"') && html5.includes('id="amtChips"'));
+    ok('v5 one-click row actions wired in app + pro renderers',
+      appJs5.includes('function wireRowActions') && appJs5.includes('data-act="trade"') && appJs5.includes('data-act="report"') && appJs5.includes('data-act="alert"') && appJs5.includes('data-act="watch"') && proJs5.includes('ACT_BTNS'));
+    ok('v5 empty states say what to do next (positions guidance)',
+      html5.includes('place your first paper trade') && html5.includes('id="posEmptyBtn"'));
+
     const alerts = await j('/api/alerts');
     ok('alerts endpoint works', Array.isArray(alerts.body.alerts));
 
