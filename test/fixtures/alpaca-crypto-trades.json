@@ -1,0 +1,1 @@
+{"_note":"Realistic sample payload in the documented Alpaca v1beta3 crypto latest-trades shape. Keyed API — parser fixture only.","trades":{"BTC/USD":{"i":123456789,"p":49310.5,"s":0.0123,"t":"2026-12-26T15:31:02.123456Z","tks":"B"}}}

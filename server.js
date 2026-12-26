@@ -30,7 +30,7 @@ const badReq = (msg) => Object.assign(new Error(msg), { status: 400 });
 
 app.get('/api/health', (req, res) => {
   res.json({
-    ok: true, app: 'nexus-hood-rally', version: '3.0.0', time: new Date().toISOString(),
+    ok: true, app: 'nexus-hood-rally', version: '4.0.0', time: new Date().toISOString(),
     paperOnly: true,
     feeds: feeds.feedHealth,
     lastScanTs: agent.getLastScan()?.ts || null,
@@ -304,7 +304,17 @@ app.get('/api/market/analyst/:symbol', (req, res) => res.json({ symbol: req.para
 app.get('/api/market/short-interest/:symbol', (req, res) => res.json({ symbol: req.params.symbol.toUpperCase(), ...market.HONEST.shortInterest }));
 app.get('/api/market/ipo-calendar', (req, res) => res.json(market.HONEST.ipo));
 app.get('/api/market/splits-calendar', (req, res) => res.json(market.HONEST.splitsForward));
-app.get('/api/market/economic-calendar', (req, res) => res.json(market.HONEST.economicCalendar));
+app.get('/api/market/economic-calendar', wrap(async (req, res) => {
+  // v4: with a free FRED key this serves real indicator values; without one
+  // it stays the honest placeholder (which now names the free-key option).
+  const fred = await feeds.freefeeds.fredIndicators().catch(e => ({ available: false, configured: !!feeds.freefeeds.fredKey(), feature: 'Economic indicators', source: 'FRED (Federal Reserve Economic Data)', reason: `FRED request failed: ${e.message}. No indicator values are shown rather than invented ones.`, asOf: Date.now() }));
+  if (fred.configured) return res.json(fred);
+  res.json(market.HONEST.economicCalendar);
+}));
+app.get('/api/market/economic', wrap(async (req, res) => {
+  const fred = await feeds.freefeeds.fredIndicators().catch(e => ({ available: false, configured: !!feeds.freefeeds.fredKey(), feature: 'Economic indicators', source: 'FRED (Federal Reserve Economic Data)', reason: `FRED request failed: ${e.message}`, asOf: Date.now() }));
+  res.json(fred);
+}));
 app.get('/api/market/edgar/:symbol', wrap(async (req, res) => {
   try {
     const info = await feeds.edgarFor(req.params.symbol);
@@ -410,6 +420,9 @@ if (require.main === module) {
     console.log(`Nexus Hood Rally running at http://localhost:${PORT} (PAPER TRADING ONLY)`);
     agent.start();
     live.start();
+    // v4: optional Coinbase websocket ticker (keyless). REST polling remains
+    // the fallback if the socket can't connect from here — see Freshness Centre.
+    try { feeds.freefeeds.startCoinbaseWs(); } catch (e) { console.error('[coinbase-ws] start failed:', e.message); }
   });
 }
 module.exports = app;

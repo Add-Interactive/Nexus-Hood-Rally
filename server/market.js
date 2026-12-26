@@ -122,8 +122,8 @@ const HONEST = {
   },
   economicCalendar: {
     available: false, feature: 'Economic calendar',
-    reason: 'Not wired: no keyless economic-calendar source verified as answering from this environment. This panel is an honest placeholder — no events are listed rather than invented events.',
-    source: null,
+    reason: 'No FRED_API_KEY configured. FRED (Federal Reserve Economic Data) is a free keyed source: add a free FRED_API_KEY (fred.stlouisfed.org) to .env and this panel serves real latest values for the Federal Funds rate, CPI, unemployment and the 10Y Treasury yield. Until then no indicator values are shown rather than invented ones. (A dated forward events calendar still has no verified free source, so none is shown.)',
+    source: 'FRED (not configured)',
   },
 };
 

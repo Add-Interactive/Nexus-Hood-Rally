@@ -88,14 +88,16 @@ function start() {
 }
 
 function freshness() {
+  feeds.freefeeds.syncConfigHealth(feeds.feedHealth);
   return {
     asOf: Date.now(),
     lastCycleTs: lastCycle?.ts || null,
     cycleAgeSec: lastCycle ? Math.round((Date.now() - lastCycle.ts) / 1000) : null,
     live: !!lastCycle && Date.now() - lastCycle.ts < 150_000,
     feeds: feeds.feedHealth,
+    coinbaseWs: feeds.freefeeds.wsStatus(),
     sseClients: clients.size,
-    note: 'Feeds are keyless free sources (CoinGecko / Yahoo). Prices update on their cache cadence (60s markets, 5m history); the LIVE badge means the server cycle is running, not exchange-grade streaming.',
+    note: 'Free data stack (v4): crypto quotes run Coinbase (keyless, optional websocket ticker) -> Kraken -> Alpaca (if keyed) -> CoinGecko; stocks run Alpaca (free Basic keys, IEX) when configured, else Yahoo. Prices update on each feed\'s cache cadence (60s markets, 5m history); the LIVE badge means the server cycle is running, not exchange-grade streaming.',
   };
 }
 
