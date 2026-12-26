@@ -833,7 +833,7 @@ async function openPalette() {
   const render = (q) => {
     const items = [];
     for (const a of uni.assets) if (!q || a.symbol.includes(q) || a.name.toUpperCase().includes(q)) items.push({ label: `${a.symbol} — ${a.name}`, run: () => jumpToSymbol(a.symbol) });
-    for (const [label, id] of FEATURE_JUMPS) if (!q || label.toUpperCase().includes(q)) items.push({ label: `Go to: ${label}`, run: () => $(id)?.scrollIntoView({ behavior: 'smooth' }) });
+    for (const [label, id] of FEATURE_JUMPS) if (!q || label.toUpperCase().includes(q)) items.push({ label: `Go to: ${label}`, run: () => window.nhrGoto && window.nhrGoto(id) });
     $('paletteList').innerHTML = items.slice(0, 14).map((it, i) => `<div class="palette-item" data-pi="${i}">${esc(it.label)}</div>`).join('');
     $('paletteList').querySelectorAll('[data-pi]').forEach(el => el.addEventListener('click', () => { items[Number(el.dataset.pi)].run(); $('paletteModal').classList.add('hidden'); }));
     input.onkeydown = (e) => { if (e.key === 'Enter' && items[0]) { items[0].run(); $('paletteModal').classList.add('hidden'); } };
@@ -855,22 +855,12 @@ function initProUi() {
     if (tf) { state.days = tf; document.querySelectorAll('#tfGroup [data-days]').forEach(b => b.classList.toggle('active', Number(b.dataset.days) === tf)); proLoadChart(); }
     if (e.key.toLowerCase() === 'c') { state.candleMode = !state.candleMode; proLoadChart(); }
   });
-  document.querySelectorAll('#layoutTabs [data-layout]').forEach(btn => btn.addEventListener('click', () => {
-    document.querySelectorAll('#layoutTabs [data-layout]').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    const mode = btn.dataset.layout;
-    localStorage.setItem('nhr-layout', mode);
-    const groups = {
-      trading: ['w-chart', 'w-trade', 'w-orders', 'w-positions', 'w-watchpro', 'w-account'],
-      research: ['w-chart', 'w-research', 'w-news', 'w-screener', 'w-analytics', 'w-utility'],
-      minimal: ['w-account', 'w-chart', 'w-positions'],
-    };
-    document.querySelectorAll('main.grid > section').forEach(sec => {
-      sec.style.display = (mode === 'all' || (groups[mode] || []).some(c => sec.classList.contains(c))) ? '' : 'none';
-    });
-  }));
-  const savedLayout = localStorage.getItem('nhr-layout');
-  if (savedLayout && savedLayout !== 'all') document.querySelector(`#layoutTabs [data-layout="${savedLayout}"]`)?.click();
+  /* v6: the v3 layout presets (All/Trading/Research/Minimal) are RETIRED.
+     They existed to tame one long scrolling page; the app shell replaces
+     them — Trade/Research sections cover the Trading/Research presets,
+     the persistent top bar + side-menu account block cover Minimal's
+     account strip, and every widget stays reachable via side menu + tabs,
+     which covers All. The 'nhr-layout' localStorage key is no longer read. */
 
   // watchlist wiring
   $('wlSelect').addEventListener('change', () => { P.wlId = Number($('wlSelect').value); renderWatchlistView(); });

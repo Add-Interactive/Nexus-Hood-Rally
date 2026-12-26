@@ -1,8 +1,6 @@
 /* Nexus Hood Rally v3 — pro workstation additions */
 .pill-live { background:#123524; color:#3ddc84; border:1px solid #1f5c3d; }
 .pill-live.stale { background:#3d2f12; color:#ffb84d; border-color:#5c4a1f; }
-.layout-tabs button { background:transparent; border:1px solid #2a2f3a; color:#9aa4b2; border-radius:6px; padding:2px 8px; cursor:pointer; font-size:12px; }
-.layout-tabs button.active { color:#fff; border-color:#3ddc84; }
 .acct-switch { background:#161a22; color:#e6e9ee; border:1px solid #2a2f3a; border-radius:6px; padding:4px; max-width:150px; }
 .strip { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 10px; }
 .chip { background:#12151d; border:1px solid #232833; border-radius:8px; padding:6px 10px; min-width:104px; cursor:pointer; }
@@ -51,4 +49,4 @@ body.compact .widget { padding:8px; }
 body.compact table td, body.compact table th { padding:3px 6px; font-size:12px; }
 .tagbtn { font-size:10px; border:1px solid #2a2f3a; border-radius:8px; padding:1px 6px; cursor:pointer; background:transparent; color:#9aa4b2; }
 .tagbtn.on { color:#ffb84d; border-color:#ffb84d; }
-@media print { .topbar, .tasknav, .w-market, .w-strips, .w-watchpro, .w-screener, .w-orders, .w-news, .w-accounts, .w-freshness, .w-research, .w-alertcentre, .foot { display:none !important; } }
+@media print { .topbar, .sidemenu, .tabs, .w-market, .w-strips, .w-watchpro, .w-screener, .w-orders, .w-news, .w-accounts, .w-freshness, .w-research, .w-alertcentre, .foot { display:none !important; } }
