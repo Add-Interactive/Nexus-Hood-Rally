@@ -458,7 +458,7 @@ async function renderWatchlistView() {
       if (k === 'pct24h') return `<td class="${pctClass(r.pct24h)}">${fmtPct(r.pct24h)}</td>`;
       if (k === 'spark') return `<td>${r.sparkline ? sparkSvg(r.sparkline) : '—'}</td>`;
       if (k === 'note') return `<td data-note="${r.symbol}" title="Click to edit note">${esc(r.note || '＋ note')}</td>`;
-      if (k === 'actions') return `<td><button class="btn btn-mini" data-wlalert="${r.symbol}">Alert</button> <button class="btn btn-mini" data-wlrm="${r.symbol}">✕</button></td>`;
+      if (k === 'actions') return `<td><button class="btn btn-mini" data-wltrade="${r.symbol}">Trade</button> <button class="btn btn-mini" data-wlalert="${r.symbol}">Alert</button> <button class="btn btn-mini" data-wlrm="${r.symbol}">✕</button></td>`;
       return '';
     }).join('')}</tr>`).join('');
   $('wlTable').querySelectorAll('tr[data-sym]').forEach(tr => tr.addEventListener('click', (e) => {
@@ -470,6 +470,11 @@ async function renderWatchlistView() {
     const note = prompt('Note for ' + td.dataset.note + ':', '');
     if (note == null) return;
     await post(`/api/watchlists/${P.wlId}/items`, { symbol: td.dataset.note, note }); renderWatchlistView();
+  }));
+  $('wlTable').querySelectorAll('[data-wltrade]').forEach(b => b.addEventListener('click', async () => {
+    await jumpToSymbol(b.dataset.wltrade);
+    scrollToWidget('wTrade');
+    setTimeout(() => { $('tradeAmount').focus(); $('tradeAmount').select(); }, 400);
   }));
   $('wlTable').querySelectorAll('[data-wlalert]').forEach(b => b.addEventListener('click', async () => {
     const pct = prompt('Alert when 24h move exceeds ±%:', '10');
@@ -506,8 +511,9 @@ async function runScreener(params) {
   const qs = new URLSearchParams(Object.entries(params || screenerParams()).filter(([, x]) => x !== undefined && x !== ''));
   const data = await apiJ(`/api/screener?${qs}`);
   $('scrMeta').textContent = `${data.rows.length} results · as of ${new Date(data.asOf).toLocaleTimeString()} · ${data.note}`;
-  $('scrTable').querySelector('tbody').innerHTML = data.rows.slice(0, 60).map(r => `<tr data-sym="${r.symbol}"><td><b>${r.symbol}</b> <span class="w-sub">${esc(r.name)}</span></td><td>${fmtPrice(r.price)}</td><td class="${pctClass(r.pct24h)}">${fmtPct(r.pct24h)}</td><td class="${pctClass(r.pct7d)}">${fmtPct(r.pct7d)}</td><td class="${pctClass(r.pct30d)}">${fmtPct(r.pct30d)}</td><td>${r.volume24h != null ? Number(r.volume24h).toLocaleString() : '—'}</td><td>${r.marketCap != null ? fmtUsd(r.marketCap) : '—'}</td><td>${r.rsi != null ? r.rsi.toFixed(0) : '—'}</td><td>${esc(r.sector || r.category || '—')}</td></tr>`).join('');
+  $('scrTable').querySelector('tbody').innerHTML = data.rows.slice(0, 60).map(r => `<tr data-sym="${r.symbol}"><td><b>${r.symbol}</b> <span class="w-sub">${esc(r.name)}</span></td><td>${fmtPrice(r.price)}</td><td class="${pctClass(r.pct24h)}">${fmtPct(r.pct24h)}</td><td class="${pctClass(r.pct7d)}">${fmtPct(r.pct7d)}</td><td class="${pctClass(r.pct30d)}">${fmtPct(r.pct30d)}</td><td>${r.volume24h != null ? Number(r.volume24h).toLocaleString() : '—'}</td><td>${r.marketCap != null ? fmtUsd(r.marketCap) : '—'}</td><td>${r.rsi != null ? r.rsi.toFixed(0) : '—'}</td><td>${esc(r.sector || r.category || '—')}</td><td>${ACT_BTNS(r.symbol)}</td></tr>`).join('');
   $('scrTable').querySelectorAll('tr[data-sym]').forEach(tr => tr.addEventListener('click', () => jumpToSymbol(tr.dataset.sym)));
+  wireRowActions($('scrTable'), (sym) => data.rows.find(x => x.symbol === sym));
   const rot = await apiJ('/api/market/sector-rotation').catch(() => ({ sectors: [] }));
   $('sectorRotation').textContent = rot.sectors.slice(0, 5).map(s => `${s.sector} ${fmtPct(s.avgPct30d)}`).join(' · ') || '—';
 }

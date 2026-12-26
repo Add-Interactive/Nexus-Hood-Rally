@@ -30,7 +30,7 @@ const badReq = (msg) => Object.assign(new Error(msg), { status: 400 });
 
 app.get('/api/health', (req, res) => {
   res.json({
-    ok: true, app: 'nexus-hood-rally', version: '4.0.0', time: new Date().toISOString(),
+    ok: true, app: 'nexus-hood-rally', version: '5.0.0', time: new Date().toISOString(),
     paperOnly: true,
     feeds: feeds.feedHealth,
     lastScanTs: agent.getLastScan()?.ts || null,

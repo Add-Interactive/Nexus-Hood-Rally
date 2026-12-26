@@ -38,15 +38,80 @@ function selectAsset(asset, opts = {}) {
   $('snapSymbol').textContent = asset.symbol;
   $('snapName').textContent = `${asset.name} · ${asset.type === 'crypto' ? 'Crypto · Robinhood Crypto' : 'Stock · Robinhood'}`;
   $('tradeMsg').textContent = '';
+  // v5: the sticky focus chip always names the one linked symbol
+  if ($('focusSym')) $('focusSym').textContent = asset.symbol;
+  if ($('focusTag')) $('focusTag').textContent = `● FOCUS: ${asset.symbol}`;
   loadChart();
   loadSnapshot(asset);
   if (!opts.skipScroll && window.innerWidth < 1100) $('mainChart').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+/* ---------------- v5: task nav + one-click row actions ---------------- */
+function scrollToWidget(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+}
+let toastTimer = null;
+function toast(msg) {
+  const t = $('toast'); if (!t) return;
+  t.textContent = msg; t.classList.remove('hidden');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), 2800);
+}
+/* Jump to the Trade panel with this asset linked and the amount box focused —
+   placing a paper order becomes: one click here, type amount, hit Buy. */
+function focusTrade(asset) {
+  if (asset) selectAsset(asset);
+  scrollToWidget('wTrade');
+  setTimeout(() => { $('tradeAmount').focus(); $('tradeAmount').select(); }, 400);
+}
+/* Pre-fill the Alert Centre rule form with this symbol — one click instead of
+   scrolling down, finding the form and typing the symbol by hand. */
+function quickAlert(asset) {
+  if (!asset) return;
+  selectAsset(asset);
+  scrollToWidget('wAlertCentre');
+  setTimeout(() => {
+    if ($('ruleSymbol')) $('ruleSymbol').value = asset.symbol;
+    if ($('ruleKind') && [...$('ruleKind').options].some(o => o.value === 'price_above' || o.text === 'price_above')) $('ruleKind').value = 'price_above';
+    if ($('ruleValue')) $('ruleValue').focus();
+    toast(`🔔 Alert form pre-filled for ${asset.symbol} — set the level and hit “Add rule”.`);
+  }, 400);
+}
+/* Add to the current watchlist (or the first one) without leaving the row. */
+async function quickWatch(asset) {
+  if (!asset) return;
+  try {
+    let id = window.P?.wlId;
+    if (!id) { const { watchlists } = await api('/api/watchlists'); id = watchlists[0]?.id; }
+    if (!id) { toast('No watchlist exists yet — create one in the Watchlists widget first.'); scrollToWidget('wWatchPro'); return; }
+    await api(`/api/watchlists/${id}/items`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol: asset.symbol }) });
+    toast(`👁 ${asset.symbol} added to your watchlist.`);
+    if (typeof renderWatchlists === 'function') renderWatchlists();
+  } catch (e) { toast('Watchlist add failed: ' + e.message); }
+}
+const ACT_BTNS = (sym) => `<span class="row-actions"><button class="act-btn" data-act="trade" data-sym="${sym}">Trade</button><button class="act-btn" data-act="report" data-sym="${sym}">Report</button><button class="act-btn" data-act="alert" data-sym="${sym}">Alert</button><button class="act-btn" data-act="watch" data-sym="${sym}">+ Watch</button></span>`;
+/* Attach the row action buttons inside a container. findAsset(symbol) must
+   return the row's data object ({symbol, name, type}). */
+function wireRowActions(scope, findAsset) {
+  scope.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const a = findAsset(b.dataset.sym);
+    if (!a) return;
+    const asset = { symbol: a.symbol, name: a.name, type: a.type || a.asset_type || 'crypto' };
+    if (b.dataset.act === 'trade') focusTrade(asset);
+    else if (b.dataset.act === 'report') openReport(asset);
+    else if (b.dataset.act === 'alert') quickAlert(asset);
+    else if (b.dataset.act === 'watch') quickWatch(asset);
+  }));
 }
 
 async function loadSnapshot(asset) {
   try {
     const q = await api(`/api/quote/${asset.symbol}`);
     $('snapPrice').textContent = fmtPrice(q.price);
+    if ($('focusPrice')) $('focusPrice').textContent = `${fmtPrice(q.price)} · ${q.source || ''}`;
     $('snap24').textContent = fmtPct(q.pct24h); $('snap24').className = pctClass(q.pct24h);
     $('snap7').textContent = fmtPct(q.pct7d); $('snap7').className = pctClass(q.pct7d);
     $('snap30').textContent = fmtPct(q.pct30d); $('snap30').className = pctClass(q.pct30d);
@@ -150,12 +215,14 @@ function renderScanner() {
       <td class="${pctClass(r.pct7d)}">${fmtPct(r.pct7d)}</td>
       <td class="${pctClass(r.pct30d)}">${fmtPct(r.pct30d)}</td>
       <td><span class="score-chip ${r.score >= 70 ? 'score-hot' : r.score >= 50 ? 'score-warm' : ''}">${r.score}</span></td>
+      <td>${ACT_BTNS(r.symbol)}</td>
       <td class="why">${esc(r.rationale)}</td>
     </tr>`).join('');
   tbody.querySelectorAll('tr').forEach(tr => tr.addEventListener('click', () => {
     const r = rows.find(x => x.symbol === tr.dataset.sym);
     openReport({ symbol: r.symbol, name: r.name, type: r.type });
   }));
+  wireRowActions(tbody, (sym) => rows.find(x => x.symbol === sym));
 }
 
 async function loadScanner(refresh = false) {
@@ -174,11 +241,13 @@ function renderSuggestions() {
       <div class="sc-top"><span>${s.symbol} · ${fmtPrice(s.price)}</span><span class="score-chip ${s.score >= 70 ? 'score-hot' : s.score >= 50 ? 'score-warm' : ''}">${s.score}</span></div>
       <div class="sc-why">${esc(s.rationale)}</div>
       <div class="sc-status ${s.bought ? 'bought' : ''}">${s.bought ? '✓ Agent holds this position' : '○ ' + esc(s.whyNot || 'Suggestion only')}</div>
+      <div class="pc-actions">${ACT_BTNS(s.symbol)}</div>
     </div>`).join('');
   $('suggestList').querySelectorAll('.suggest-card').forEach(card => card.addEventListener('click', () => {
     const s = list.find(x => x.symbol === card.dataset.sym);
     openReport({ symbol: s.symbol, name: s.name, type: s.type });
   }));
+  wireRowActions($('suggestList'), (sym) => list.find(x => x.symbol === sym));
 }
 
 /* ---------------- Portfolio / positions / trades ---------------- */
@@ -186,6 +255,7 @@ async function loadPortfolio() {
   try {
     const pf = await api('/api/portfolio');
     $('topBalance').textContent = fmtUsd(pf.equity);
+    if ($('topCashLine')) $('topCashLine').textContent = `Cash ${fmtUsd(pf.cash)} · P/L ${fmtUsd(pf.unrealizedPnlUsd)} · ${pf.positions.length} open`;
     $('equityValue').textContent = fmtUsd(pf.equity);
     const d = $('equityDelta');
     d.textContent = `${fmtPct(pf.totalReturnPct)} all-time on paper (started ${fmtUsd(pf.startingCash)})`;
@@ -202,11 +272,13 @@ async function loadPortfolio() {
         <td><span class="sym">${p.symbol}</span>${p.stale ? ' <span class="stale-tag">STALE</span>' : ''}<br><span class="w-sub">${esc(p.name)}</span></td>
         <td>${fmtQty(p.qty)}</td><td>${fmtPrice(p.avgCost)}</td><td>${fmtPrice(p.currentPrice)}</td>
         <td>${fmtUsd(p.value)}</td><td class="${pctClass(p.pnlPct)}">${fmtPct(p.pnlPct)}</td>
+        <td>${ACT_BTNS(p.symbol)}</td>
       </tr>`).join('');
     $('posTable').querySelectorAll('tbody tr').forEach(tr => tr.addEventListener('click', () => {
       const p = pf.positions.find(x => x.symbol === tr.dataset.sym);
       openReport({ symbol: p.symbol, name: p.name, type: p.type });
     }));
+    wireRowActions($('posTable'), (sym) => pf.positions.find(x => x.symbol === sym));
   } catch (e) { $('equityValue').textContent = 'error: ' + e.message; }
 }
 
@@ -246,12 +318,14 @@ async function loadWatchlist() {
       return `<div class="watch-row ${state.selected?.symbol === a.symbol ? 'selected' : ''}" data-sym="${a.symbol}">
         <div><div class="wr-sym">${a.symbol}</div><div class="wr-name">${esc(a.name)}</div></div>
         <div><div class="wr-price">${q ? fmtPrice(q.price) : '…'}</div><div class="wr-pct ${pctClass(q?.pct24h)}">${q ? fmtPct(q.pct24h) + ' 24h' : a.type}</div></div>
+        <button class="act-btn" data-act="trade" data-sym="${a.symbol}" title="Link this asset and jump to the Trade panel">Trade</button>
       </div>`;
-    }).join('') || '<div class="empty">No matches.</div>';
+    }).join('') || '<div class="empty">No matches — clear the filter above or switch the type to All.</div>';
     $('watchList').querySelectorAll('.watch-row').forEach(el => el.addEventListener('click', () => {
       const a = universeCache.find(x => x.symbol === el.dataset.sym);
       openReport({ symbol: a.symbol, name: a.name, type: a.type });
     }));
+    wireRowActions($('watchList'), (sym) => universeCache.find(x => x.symbol === sym));
     // Lazily fetch quotes for visible crypto (one cached backend call covers all)
     const firstCrypto = rows.find(a => a.type === 'crypto');
     if (firstCrypto && !state.quotes.size) {
@@ -296,13 +370,14 @@ async function loadPicks() {
         <td class="${pctClass(p.pnlPct)}"><b>${fmtPct(p.pnlPct)}</b></td>
         <td class="pos">${fmtPct(p.bestPct)}</td><td class="neg">${fmtPct(p.worstPct)}</td>
         <td class="${p.verdict === 'Good call' ? 'verdict-good' : p.verdict === 'Bad call' ? 'verdict-bad' : 'verdict-early'}">${p.verdict}</td>
-        <td><button class="del-btn" data-del="${p.id}" title="Remove pick">✕</button></td>
+        <td><span class="row-actions"><button class="act-btn" data-act="trade" data-sym="${p.symbol}">Trade</button><button class="act-btn" data-act="alert" data-sym="${p.symbol}">Alert</button></span> <button class="del-btn" data-del="${p.id}" title="Remove pick">✕</button></td>
       </tr>`).join('');
     $('pickTable').querySelectorAll('tbody tr').forEach(tr => tr.addEventListener('click', (e) => {
       if (e.target.dataset.del) return;
       const p = picks.find(x => x.symbol === tr.dataset.sym);
       openReport({ symbol: p.symbol, name: p.name, type: p.type });
     }));
+    wireRowActions($('pickTable'), (sym) => picks.find(x => x.symbol === sym));
     $('pickTable').querySelectorAll('[data-del]').forEach(btn => btn.addEventListener('click', async () => {
       await api(`/api/picks/${btn.dataset.del}`, { method: 'DELETE' });
       loadPicks();
@@ -373,6 +448,7 @@ async function loadUtility(refresh = false) {
         </div>
         <div class="pc-rec">${esc(p.recommendation)}</div>
         <div class="pc-sim">Sim: ${esc(p.simStatus)}</div>
+        <div class="pc-actions">${ACT_BTNS(p.symbol)}</div>
         ${newsHtml(p.news)}
       </div>`).join('');
     $('utilityPicks').querySelectorAll('.pick-card').forEach(card => card.addEventListener('click', (e) => {
@@ -380,6 +456,7 @@ async function loadUtility(refresh = false) {
       const p = b.picks.find(x => x.symbol === card.dataset.sym);
       openReport({ symbol: p.symbol, name: p.name, type: 'crypto' });
     }));
+    wireRowActions($('utilityPicks'), (sym) => { const p = b.picks.find(x => x.symbol === sym); return p && { ...p, type: 'crypto' }; });
     $('utilitySimNote').textContent = b.simNote || '';
     $('excludedTable').querySelector('tbody').innerHTML = b.evaluated.map(p => `
       <tr data-sym="${p.symbol}">
@@ -401,6 +478,7 @@ async function loadUtility(refresh = false) {
         <div class="pc-meta"><span class="${pctClass(s.pct7d)}">7d ${fmtPct(s.pct7d)}</span><span class="${pctClass(s.pct30d)}">30d ${fmtPct(s.pct30d)}</span><span>Band: ${esc(s.bandStatus)}</span><span>${s.robinhood ? 'On Robinhood' : 'NOT on Robinhood — watch only'}</span></div>
         <div class="pc-util"><b>Why it's climbing:</b> ${esc(s.whyClimbing)}</div>
         <div class="pc-util">${esc(s.simStatus)}</div>
+        <div class="pc-actions">${ACT_BTNS(s.symbol)}</div>
         ${newsHtml(s.news)}
       </div>`).join('');
     $('spotlightList').querySelectorAll('.spot-card').forEach(card => card.addEventListener('click', (e) => {
@@ -408,6 +486,7 @@ async function loadUtility(refresh = false) {
       const s = b.spotlight.find(x => x.symbol === card.dataset.sym);
       openReport({ symbol: s.symbol, name: s.name, type: 'crypto' });
     }));
+    wireRowActions($('spotlightList'), (sym) => { const s = b.spotlight.find(x => x.symbol === sym); return s && { ...s, type: 'crypto' }; });
   } catch (e) { $('utilityMeta').textContent = 'utility board error: ' + e.message; }
 }
 
@@ -535,6 +614,29 @@ $('reportModal').addEventListener('click', (e) => { if (e.target === $('reportMo
 $('utilityRefreshBtn').addEventListener('click', async () => { $('utilityRefreshBtn').textContent = 'Grading…'; await loadUtility(true); $('utilityRefreshBtn').textContent = 'Re-grade'; loadPortfolio(); loadTrades(); });
 $('readAllBtn').addEventListener('click', async () => { await api('/api/alerts/read-all', { method: 'POST' }); loadAlerts(); });
 $('alertsBtn').addEventListener('click', () => $('alertList').scrollIntoView({ behavior: 'smooth' }));
+
+/* v5 wiring: task nav, focus chip, trade-panel quick actions */
+document.querySelectorAll('#taskNav [data-goto]').forEach(b => b.addEventListener('click', () => scrollToWidget(b.dataset.goto)));
+$('navReportBtn').addEventListener('click', () => { if (state.selected) openReport(state.selected); });
+$('focusTradeBtn').addEventListener('click', () => { if (state.selected) focusTrade(null); });
+$('focusReportBtn').addEventListener('click', () => { if (state.selected) openReport(state.selected); });
+$('focusAlertBtn').addEventListener('click', () => { if (state.selected) quickAlert(state.selected); });
+$('focusWatchBtn').addEventListener('click', () => { if (state.selected) quickWatch(state.selected); });
+$('alertBtn').addEventListener('click', () => {
+  if (!state.selected) { $('tradeMsg').textContent = 'Select an asset first.'; $('tradeMsg').className = 'trade-msg err'; return; }
+  quickAlert(state.selected);
+});
+$('watchBtn').addEventListener('click', () => {
+  if (!state.selected) { $('tradeMsg').textContent = 'Select an asset first.'; $('tradeMsg').className = 'trade-msg err'; return; }
+  quickWatch(state.selected);
+});
+$('amtChips').querySelectorAll('[data-amt]').forEach(b => b.addEventListener('click', () => {
+  $('amtChips').querySelectorAll('[data-amt]').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  $('tradeAmount').value = b.dataset.amt;
+  $('tradeAmount').focus();
+}));
+$('posEmptyBtn').addEventListener('click', () => scrollToWidget('wUtility'));
 $('watchFilter').addEventListener('input', loadWatchlist);
 $('watchType').addEventListener('change', loadWatchlist);
 $('tfGroup').querySelectorAll('[data-days]').forEach(btn => btn.addEventListener('click', () => {
