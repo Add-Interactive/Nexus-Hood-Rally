@@ -9,6 +9,7 @@
 const { db, addAlert } = require('./db');
 const feeds = require('./feeds');
 const paper = require('./paper');
+const orders = require('./orders');
 
 let lastScan = null;      // { ts, maxPrice, results, suggestions, errors }
 let scanning = false;
@@ -187,6 +188,13 @@ async function agentCycle(results) {
   }
 
   if (!cfg.autoTrade) return;
+
+  // v3 kill switch (#23): a tripped daily max-loss blocks agent buys too.
+  const ks = await orders.dailyLossState().catch(() => null);
+  if (ks && ks.tripped) {
+    addAlert('system', null, `Kill switch: today's P/L ${ks.dayPnlPct.toFixed(2)}% breached the -${ks.maxDailyLossPct}% daily max-loss — agent buys paused until tomorrow.`);
+    return;
+  }
 
   // --- Buys: top-scoring climbers, sized at maxPositionPct of equity, capped positions ---
   const fresh = await paper.portfolio();
