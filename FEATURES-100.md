@@ -11,6 +11,13 @@ Status key: **shipped** = in v3 (this branch) with smoke coverage · **honest-un
 the UI/API ships an explicit unavailable state because no keyless source delivers the data ·
 **queued** = not yet built, scheduled for a follow-up wave.
 
+**v7 update (2026-12-26):** every feature was re-audited against the v6 app
+shell (side menu + tabs, no page scroll) — full table in
+`docs/FEATURE-AUDIT-V7.md`. Statuses below now read **shipped-in-shell** where
+the feature is live in the shell UI. The queued item (#46) is built; the four
+honest-unavailable items stay honest-unavailable in the shell, labelled with
+why and what unlocks them.
+
 ## CHARTING & INDICATORS
 | # | Feature | Status |
 |---|---------|--------|
@@ -75,7 +82,7 @@ the UI/API ships an explicit unavailable state because no keyless source deliver
 | 43 | Sharpe ratio from equity curve | shipped (from daily snapshots; labelled estimate, needs ≥3 days of snapshots) |
 | 44 | Max drawdown stat + chart shading | shipped |
 | 45 | Per-position beta estimate vs S&P | shipped |
-| 46 | Holdings correlation matrix | queued (matrix computed by /api/analytics; visual grid lands in a follow-up wave) |
+| 46 | Holdings correlation matrix | shipped-in-shell (v7: visual grid in Research → Analytics, rendered from the matrix /api/analytics computes; n/a cells labelled when <10 overlapping days) |
 | 47 | Exposure by asset class (stock/crypto/cash) | shipped |
 | 48 | Portfolio risk meter (concentration + volatility) | shipped (concentration-based score) |
 | 49 | Dividend income tracker (held stocks, real data where sourced) | shipped (Yahoo chart events, trailing 12m) |
@@ -109,7 +116,7 @@ the UI/API ships an explicit unavailable state because no keyless source deliver
 | 69 | Insider transactions via SEC Form 4/EDGAR for held stocks | shipped |
 | 70 | Short interest (real source or honest unavailable) | honest-unavailable (no keyless per-symbol feed; panel states this) |
 | 71 | Crypto supply/ATH-distance block in reports (CoinGecko) | shipped (Research → Crypto Supply tab + /api/crypto-detail) |
-| 72 | Research report print/PDF view | shipped (print stylesheet; use the browser's Print → Save as PDF) |
+| 72 | Research report print/PDF view | shipped-in-shell (v7: print CSS un-pins the shell; an open report prints alone — browser Print → Save as PDF) |
 | 73 | Per-asset diligence checklist (user-checkable) | shipped |
 | 74 | Side-by-side asset comparison report | shipped |
 
@@ -131,9 +138,9 @@ the UI/API ships an explicit unavailable state because no keyless source deliver
 | # | Feature | Status |
 |---|---------|--------|
 | 85 | Auto weekly performance report (in-app) | shipped |
-| 86 | Trade review mode (replay entry/exit on the chart) | shipped (entry/exit markers + levels on the pro chart) |
+| 86 | Trade review mode (replay entry/exit on the chart) | shipped-in-shell (entry/exit markers on the pro chart; v7: Review jumps you to the chart tab) |
 | 87 | Mistake tags (FOMO / early exit / chased) user-applied | shipped |
-| 88 | Journal print/PDF export | shipped (print stylesheet) |
+| 88 | Journal print/PDF export | shipped-in-shell (print stylesheet; v7 un-pinned for the shell) |
 | 89 | Trades CSV import (paper history) | shipped |
 | 90 | Equity-curve CSV export | shipped |
 
@@ -142,20 +149,20 @@ the UI/API ships an explicit unavailable state because no keyless source deliver
 |---|---------|--------|
 | 91 | Multiple paper accounts (e.g. Aggressive / Conservative) | shipped |
 | 92 | Per-account starting balance + confirmed reset | shipped (reset asks for confirmation in the v1/v2 account widget; balance is per-account) |
-| 93 | Account switcher in top bar | shipped |
+| 93 | Account switcher in top bar | shipped-in-shell (v6/v7: lives in the side-menu account block, persistent chrome beside the paper equity) |
 | 94 | Fake-cash deposit/withdraw (logged) | shipped |
 | 95 | Full cash activity ledger | shipped (opens, deposits, withdrawals, resets, and every trade settlement) |
 
 ## UX, LAYOUT & DATA QUALITY
 | # | Feature | Status |
 |---|---------|--------|
-| 96 | Command palette (Ctrl-K: jump to symbol/feature) | shipped |
+| 96 | Command palette (Ctrl-K: jump to symbol/feature) | shipped-in-shell (v7: jump list covers every widget + Settings) |
 | 97 | Keyboard shortcuts (timeframes, widget focus) | shipped (keys 1–6 timeframes, C toggles candles, Ctrl-K palette) |
-| 98 | Multiple saved layouts (Legend-style layout tabs) | shipped (All / Trading / Research / Minimal presets, persisted) |
+| 98 | Multiple saved layouts (Legend-style layout tabs) | shipped-in-shell (v6 retired the presets as subsumed by side-menu sections + tabs; v7 restores the persistence: active section + per-section tab + icon-rail state are remembered and restored on load) |
 | 99 | Data Freshness Centre (per-feed last success, latency, error log, cache state) | shipped (per-feed last success + last error + cycle state; latency/cache detail is summarised in the freshness note) |
-| 100 | Theme + density settings (dark/light, comfortable/compact) | shipped |
+| 100 | Theme + density settings (dark/light, comfortable/compact) | shipped-in-shell (v7: controls live in Account → Settings and Account → Data Freshness) |
 
-## Wave summary (v3, this branch)
-- **Shipped: 95 / 100**
-- **Honest-unavailable: 4** — #57 (earnings-alert data), #68 (analyst ratings), #70 (short interest), #81 (IPO calendar). Each ships an explicit unavailable state in the UI/API instead of fabricated data.
-- **Queued: 1** — #46 visual correlation-matrix grid (the matrix itself is already computed and returned by /api/analytics).
+## Wave summary (v7, current)
+- **Shipped-in-shell: 96 / 100** — every shipped feature verified present and usable in the v6 shell by the v7 audit (`docs/FEATURE-AUDIT-V7.md`), including #46, built in v7.
+- **Honest-unavailable: 4** — #57 (earnings-alert data), #68 (analyst ratings), #70 (short interest), #81 (IPO calendar). Each ships an explicit unavailable state in the UI/API instead of fabricated data, labelled with what would unlock it.
+- **Queued: 0.**

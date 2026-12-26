@@ -354,7 +354,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const proJs6 = fs.readFileSync(path.join(pubDir, 'pro.js'), 'utf8');
     const shellJs6 = fs.readFileSync(path.join(pubDir, 'shell.js'), 'utf8');
     const health6 = await j('/api/health');
-    ok('health reports version 6.0.0 + paperOnly', health6.body.version === '6.0.0' && health6.body.paperOnly === true, `(v${health6.body.version})`);
+    ok('health reports version 7.0.0 + paperOnly', health6.body.version === '7.0.0' && health6.body.paperOnly === true, `(v${health6.body.version})`);
     ok('v6 shell pins the page: html,body 100vh + overflow hidden (no page scroll)',
       /html,\s*body\s*\{[^}]*height:\s*100vh[^}]*overflow:\s*hidden/.test(css6) && html6.includes('id="appShell"'));
     ok('v6 side menu has all five sections (Trade/Research/Watch/Markets/Account)',
@@ -401,6 +401,67 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       WIDGETS24.every(w => home[w]), `(${Object.keys(home).length}/24 homed: ${WIDGETS24.filter(w => !home[w]).join(', ') || 'none missing'})`);
     ok('v6 shell.js is loaded after app/pro (so its navigation overrides win)',
       html6.indexOf('src="shell.js"') > html6.indexOf('src="pro.js"') && html6.indexOf('src="pro.js"') > html6.indexOf('src="app.js"'));
+
+    /* ================= v7 feature restoration in the shell =================
+       Every feature AREA gets a shell presence check: its tab target, its
+       widget id, and its key controls must exist in the served HTML, and the
+       v7 restorations (correlation grid, settings theme/density, review-mode
+       jump, palette coverage, nav persistence, print un-pinning) must be
+       wired in the JS/CSS. The audit behind this lives in
+       docs/FEATURE-AUDIT-V7.md. */
+    const AREAS7 = [
+      ['Trade · Chart + Order Ticket', ['panel-trade-chart', 'wChart', 'mainChart', 'tfGroup', 'candleToggle', 'chartTitle', 'wTrade', 'tradeAmount', 'buyBtn', 'sellBtn', 'pickBtn', 'reportBtn', 'alertBtn', 'watchBtn', 'amtChips']],
+      ['Trade · Positions', ['panel-trade-positions', 'wPositions', 'posTable', 'posEmptyBtn']],
+      ['Trade · Working Orders', ['panel-trade-orders', 'wOrders', 'orderTable', 'killSwitchBox']],
+      ['Trade · Journal & Trade Log', ['panel-trade-journal', 'wJournal', 'journalTable', 'journalCsvBtn', 'journalImportBtn', 'journalPrintBtn', 'wLog', 'tradeTable']],
+      ['Research · Utility Board + Meme Spotlight', ['panel-research-utility', 'wUtility', 'utilityPicks', 'utilityRefreshBtn', 'excludedTable', 'wSpotlight', 'spotlightList']],
+      ['Research · Screener', ['panel-research-screener', 'wScreener', 'scrPreset', 'scrRunBtn', 'scrSaveBtn', 'scrCsvBtn', 'scrTable', 'sectorRotation']],
+      ['Research · Market Data (11 research tabs)', ['panel-research-marketdata', 'wResearch', 'researchBody', 'researchSymbol']],
+      ['Research · Analytics + correlation grid', ['panel-research-analytics', 'wAnalytics', 'allocChart', 'equityChart', 'benchBtn', 'weeklyBtn', 'equityCsvBtn', 'whatIfBtn', 'corrBox', 'dailyHeat', 'divBox', 'betaBox', 'lotsBox']],
+      ['Research · Agent Suggestions', ['panel-research-suggest', 'wSuggest', 'suggestList', 'agentModeTag']],
+      ['Watch · Watchlists', ['panel-watch-watchlists', 'wWatchPro', 'wlSelect', 'wlNewBtn', 'wlDelBtn', 'wlAddBtn', 'wlImportBtn', 'wlExportBtn', 'wlColsToggle', 'wlColPicker', 'recentRail', 'wWatch', 'watchList', 'watchFilter']],
+      ['Watch · Alert Centre', ['panel-watch-alerts', 'wAlertCentre', 'ruleKind', 'ruleSymbol', 'ruleValue', 'ruleTemplate', 'ruleAddBtn', 'ruleTable', 'alertSound', 'alertNotify', 'alertDigest', 'alertSearch', 'alertHistory']],
+      ['Watch · Your Picks', ['panel-watch-picks', 'wPicks', 'scoreboard', 'pickSymbol', 'pickAddBtn', 'pickTable']],
+      ['Watch · Alerts Feed', ['panel-watch-feed', 'wAlertsFeed', 'alertList', 'readAllBtn']],
+      ['Markets · Overview + strips', ['panel-markets-overview', 'wMarket', 'indexStrip', 'sectorStrip', 'moversUp', 'mostActive', 'breadthBox', 'wStrips', 'futuresStrip', 'forexStrip', 'yieldsStrip', 'globalStrip']],
+      ['Markets · Scanner', ['panel-markets-scanner', 'wScanner', 'scanTable', 'rescanBtn', 'scanMeta']],
+      ['Markets · News', ['panel-markets-news', 'wNews', 'newsSource', 'newsList', 'newsMeta']],
+      ['Account · Accounts & Ledger', ['panel-account-accounts', 'wAccount', 'equityValue', 'resetBtn', 'wAccounts', 'newAcctBtn', 'depositBtn', 'withdrawBtn', 'ledgerTable']],
+      ['Account · Settings (incl. appearance)', ['panel-account-settings', 'wSettings', 'openSettingsBtn', 'themeBtnSettings', 'densityBtnSettings']],
+      ['Account · Data Freshness', ['panel-account-freshness', 'wFreshness', 'freshBox', 'freshBtn']],
+      ['Modals + top bar entry points', ['reportModal', 'reportClose', 'settingsModal', 'settingsBtn', 'settingsSave', 'paletteModal', 'paletteBtn', 'paletteInput', 'alertsBtn', 'alertBadge', 'menuCollapseBtn']],
+    ];
+    for (const [area, ids] of AREAS7) {
+      const missing = ids.filter(id => !html6.includes(`id="${id}"`));
+      ok(`v7 shell presence — ${area}`, missing.length === 0, missing.length ? `(missing: ${missing.join(', ')})` : `(${ids.length} ids)`);
+    }
+    ok('v7 research tabs keep all 11 sub-tabs incl. the honest-unavailable four (options/earnings/analyst/short/ipo)',
+      ['options', 'earnings', 'events', 'edgar', 'analyst', 'short', 'ipo', 'econ', 'supply', 'checklist', 'compare'].every(t => html6.includes(`data-rtab="${t}"`)));
+    ok('v7 pro chart controls + pro order ticket still injected (indicators, PNG export, ticket, calculator)',
+      proJs6.includes('buildChartControls') && proJs6.includes('chartPngBtn') && proJs6.includes('buildTicket') && proJs6.includes('id="tkPlace"') && proJs6.includes('id="calcBtn"') && proJs6.includes('compareInput') && proJs6.includes('subPane'));
+    ok('v7 #46 correlation grid: renderer wired to /api/analytics correlation + styled cells',
+      proJs6.includes('renderCorrelation') && proJs6.includes('a.correlation') && css6.includes('.corr-table') && css6.includes('.corr-na'));
+    ok('v7 #100 theme/density have a Settings home (shared toggles, both button sets)',
+      proJs6.includes('themeBtnSettings') && proJs6.includes('densityBtnSettings') && proJs6.includes('function toggleTheme') && proJs6.includes('function toggleDensity'));
+    ok('v7 #86 journal review mode jumps to the chart tab (markers would be invisible otherwise)',
+      proJs6.includes("nhrGoto('wChart')") && proJs6.includes('reviewMarks'));
+    ok('v7 #96 palette jumps cover every widget (24+) + settings',
+      (proJs6.match(/\['[^']+', 'w[A-Za-z]+'\]/g) || []).length >= 24 && proJs6.includes("['Settings', 'wSettings']"));
+    ok('v7 #98 shell nav state persists (section + per-section tab, localStorage)',
+      shellJs6.includes('nhr-shell-nav') && shellJs6.includes('restoreNav'));
+    ok('v7 print un-pins the shell (journal #88 + report #72 print fully, report prints alone when open)',
+      /@media print/.test(css6) && css6.includes('.tab-grid > .widget { display: block !important; overflow: visible !important') && css6.includes('#reportModal:not(.hidden)'));
+    ok('v7 stale pre-shell directions removed from empty states (no "top right" / "Scanner above" / "below")',
+      !html6.includes('Trade panel (top right)') && !html6.includes('Scanner above') && !html6.includes('Utility Board ↓'));
+    // #46 data: hold one position and the matrix must contain its diagonal
+    const corrBuy = await j('/api/trade', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol: 'SHIB', side: 'buy', amountUsd: 50 }) });
+    if (corrBuy.status === 200) {
+      const ana7 = await j('/api/analytics');
+      const corr = ana7.body.correlation || {};
+      ok('v7 #46 /api/analytics correlation matrix present with unit diagonal for a held symbol',
+        !!corr.SHIB && Math.abs(corr.SHIB.SHIB - 1) < 1e-9, `(${Object.keys(corr).join(', ') || 'empty'})`);
+      await j('/api/trade', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol: 'SHIB', side: 'sell', qty: 'all' }) });
+    } else warn('v7 correlation diagonal check skipped (no live quote for the test buy)');
 
     const alerts = await j('/api/alerts');
     ok('alerts endpoint works', Array.isArray(alerts.body.alerts));

@@ -610,7 +610,28 @@ async function renderAnalytics(force) {
     $('divBox').innerHTML = a.dividends.length ? a.dividends.map(d => `<div class="mini-row"><span><b>${d.symbol}</b></span><span>${d.perShare12m != null ? fmtUsd(d.perShare12m) + '/sh · est ' + fmtUsd(d.estIncome12m) : 'unavailable'}</span></div>`).join('') : '<span class="w-sub">No held stocks.</span>';
     const days = Object.entries(a.dailyPnl).sort((x, y) => (x[0] < y[0] ? -1 : 1)).slice(-35);
     $('dailyHeat').innerHTML = days.map(([d, v]) => `<div class="cell" title="${d}: ${fmtUsd(v)}" style="background:${v >= 0 ? `rgba(0,200,5,${Math.min(1, 0.25 + Math.abs(v) / 50)})` : `rgba(255,80,0,${Math.min(1, 0.25 + Math.abs(v) / 50)})`}">${d.slice(5)}</div>`).join('') || '<span class="w-sub">No realized days yet.</span>';
+    renderCorrelation(a.correlation);
   } catch (e) { $('statsBox').textContent = 'Analytics unavailable: ' + e.message; }
+}
+
+/* =============== Correlation matrix visual grid (#46) =============== */
+function renderCorrelation(corr) {
+  const box = $('corrBox');
+  if (!box) return;
+  const syms = corr ? Object.keys(corr) : [];
+  if (syms.length < 2) {
+    box.innerHTML = 'Hold <b>2 or more positions</b> and the grid fills in — pairwise correlation needs at least two held assets with overlapping price history. Nothing is estimated from a single holding.';
+    return;
+  }
+  const cell = (v, diag) => {
+    if (v == null) return '<td class="corr-na" title="Fewer than 10 overlapping trading days — not enough real history to compute this pair">n/a</td>';
+    const a = Math.min(1, Math.abs(v));
+    const bg = v >= 0 ? `rgba(0,200,5,${(0.12 + a * 0.55).toFixed(2)})` : `rgba(255,80,0,${(0.12 + a * 0.55).toFixed(2)})`;
+    return `<td class="corr-cell${diag ? ' corr-diag' : ''}" style="background:${bg}" title="correlation ${v.toFixed(2)}">${v.toFixed(2)}</td>`;
+  };
+  box.innerHTML = `<div class="table-wrap"><table class="corr-table"><thead><tr><th></th>${syms.map(s => `<th>${esc(s)}</th>`).join('')}</tr></thead><tbody>` +
+    syms.map(a => `<tr><th>${esc(a)}</th>${syms.map(b => cell(corr[a][b], a === b)).join('')}</tr>`).join('') +
+    '</tbody></table></div>';
 }
 
 /* =============== Alert centre =============== */
@@ -677,8 +698,12 @@ async function renderJournal() {
       const r = await apiJ(`/api/journal/review/${b.dataset.review}`);
       P.reviewMarks = { symbol: r.pair.symbol, entryPrice: r.pair.entryPrice, exitPrice: r.pair.exitPrice };
       state.days = 90;
-      jumpToSymbol(r.pair.symbol);
-      $('chartFoot').textContent = `Review mode: ${r.pair.symbol} entry ${fmtPrice(r.pair.entryPrice)} → exit ${fmtPrice(r.pair.exitPrice)} (${fmtPct(r.pair.pnlPct)}). Markers on the chart.`;
+      document.querySelectorAll('#tfGroup [data-days]').forEach(x => x.classList.toggle('active', Number(x.dataset.days) === 90));
+      await jumpToSymbol(r.pair.symbol);
+      // v7 restore: in the shell the chart lives in Trade → Chart + Order
+      // Ticket — take the user there, or the review markers are invisible.
+      if (window.nhrGoto) window.nhrGoto('wChart');
+      setTimeout(() => { $('chartFoot').textContent = `Review mode: ${r.pair.symbol} entry ${fmtPrice(r.pair.entryPrice)} → exit ${fmtPrice(r.pair.exitPrice)} (${fmtPct(r.pair.pnlPct)}). Markers on the chart.`; }, 350);
     }));
   } catch {}
 }
@@ -783,10 +808,16 @@ async function renderFreshness() {
       Object.entries(f.feeds).map(([k, v]) => feedRow(k, v)).join('') +
       `<div style="margin-top:6px">${esc(f.note)}</div>
        <div style="margin-top:8px">Theme <button class="btn btn-mini" id="themeBtn">dark / light</button> Density <button class="btn btn-mini" id="densityBtn">comfortable / compact</button></div>`;
-    $('themeBtn').addEventListener('click', () => { document.body.classList.toggle('light'); localStorage.setItem('nhr-light', document.body.classList.contains('light') ? '1' : ''); drawProChart(); });
-    $('densityBtn').addEventListener('click', () => { document.body.classList.toggle('compact'); localStorage.setItem('nhr-compact', document.body.classList.contains('compact') ? '1' : ''); });
+    $('themeBtn').addEventListener('click', toggleTheme);
+    $('densityBtn').addEventListener('click', toggleDensity);
   } catch {}
 }
+
+/* =============== Theme + density (#100) — shared by the Freshness Centre
+   copies and the Account → Settings copies (v7 restore: settings home) == */
+function toggleTheme() { document.body.classList.toggle('light'); localStorage.setItem('nhr-light', document.body.classList.contains('light') ? '1' : ''); drawProChart(); }
+function toggleDensity() { document.body.classList.toggle('compact'); localStorage.setItem('nhr-compact', document.body.classList.contains('compact') ? '1' : ''); }
+window.nhrToggleTheme = toggleTheme; window.nhrToggleDensity = toggleDensity;
 
 /* =============== SSE live + fallback (#1) =============== */
 function connectStream() {
@@ -822,9 +853,14 @@ function connectStream() {
 
 /* =============== Command palette + shortcuts + layouts (#96-98) =============== */
 const FEATURE_JUMPS = [
-  ['Market Overview', 'wMarket'], ['Watchlists', 'wWatchPro'], ['Screener', 'wScreener'], ['Working Orders', 'wOrders'],
-  ['Analytics', 'wAnalytics'], ['Alert Centre', 'wAlertCentre'], ['Journal', 'wJournal'], ['Research tabs', 'wResearch'],
-  ['News', 'wNews'], ['Accounts', 'wAccounts'], ['Freshness Centre', 'wFreshness'],
+  ['Chart + Order Ticket', 'wChart'], ['Trade panel', 'wTrade'], ['Positions', 'wPositions'], ['Working Orders', 'wOrders'],
+  ['Journal & Trade Log', 'wJournal'], ['Trade Log', 'wLog'],
+  ['Utility Board (graded picks)', 'wUtility'], ['Meme Spotlight', 'wSpotlight'], ['Screener', 'wScreener'],
+  ['Market Data / Research tabs', 'wResearch'], ['Analytics', 'wAnalytics'], ['Agent Suggestions', 'wSuggest'],
+  ['Watchlists', 'wWatchPro'], ['Universe Watchlist', 'wWatch'], ['Alert Centre', 'wAlertCentre'],
+  ['Your Picks scoreboard', 'wPicks'], ['Alerts Feed', 'wAlertsFeed'],
+  ['Market Overview', 'wMarket'], ['Futures · Forex · Yields · Global', 'wStrips'], ['Scanner (under-5¢ climbers)', 'wScanner'], ['News', 'wNews'],
+  ['Account Summary', 'wAccount'], ['Accounts & Cash Ledger', 'wAccounts'], ['Settings', 'wSettings'], ['Freshness Centre', 'wFreshness'],
 ];
 async function openPalette() {
   $('paletteModal').classList.remove('hidden');
@@ -843,6 +879,9 @@ async function openPalette() {
 }
 function initProUi() {
   buildChartControls(); buildTicket();
+  // v7: theme/density also live in Account → Settings (their settings home)
+  $('themeBtnSettings')?.addEventListener('click', toggleTheme);
+  $('densityBtnSettings')?.addEventListener('click', toggleDensity);
   if (localStorage.getItem('nhr-light')) document.body.classList.add('light');
   if (localStorage.getItem('nhr-compact')) document.body.classList.add('compact');
   $('paletteBtn').addEventListener('click', openPalette);
