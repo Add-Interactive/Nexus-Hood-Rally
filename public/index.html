@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Nexus Hood Rally — Paper Trading Terminal</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="pro.css">
 </head>
 <body>
 <header class="topbar">
@@ -18,6 +19,12 @@
   <div class="topbar-mid">
     <span id="marketPill" class="pill pill-closed">—</span>
     <span id="feedPill" class="pill pill-feed">feeds: …</span>
+    <span id="livePill" class="pill pill-live">● CONNECTING</span>
+    <span id="layoutTabs" class="layout-tabs" title="Saved layouts (v3)">
+      <button data-layout="all" class="active">All</button><button data-layout="trading">Trading</button><button data-layout="research">Research</button><button data-layout="minimal">Minimal</button>
+    </span>
+    <button id="paletteBtn" class="icon-btn" title="Command palette (Ctrl-K)">⌘K</button>
+    <select id="accountSwitcher" class="acct-switch" title="Paper account (v3)"></select>
     <span class="paper-badge">PAPER ONLY · FAKE MONEY · REAL PRICES</span>
   </div>
   <div class="topbar-right">
@@ -55,6 +62,7 @@
       <div class="tf-group" id="tfGroup">
         <button data-days="1">24H</button><button data-days="7">7D</button>
         <button data-days="30" class="active">30D</button><button data-days="90">90D</button>
+        <button data-days="180">6M</button><button data-days="365">1Y</button>
         <button id="candleToggle" class="mode-btn" title="Toggle candles">🕯️</button>
       </div>
     </div>
@@ -193,6 +201,158 @@
     <div class="alert-list" id="alertList"></div>
     <div class="empty hidden" id="alertEmpty">No alerts yet. Agent buys/sells, scanner new entrants and pick milestones land here.</div>
   </section>
+
+  <!-- ===== v3 PRO WORKSTATION ===== -->
+  <section class="widget w-market pro" id="wMarket">
+    <div class="w-head"><h2>Market Overview</h2><span class="w-sub" id="marketAsOf">—</span></div>
+    <div class="strip" id="indexStrip"></div>
+    <div class="w-sub note">Sector heat (ETFs, 24h)</div>
+    <div class="strip" id="sectorStrip"></div>
+    <div class="market-cols">
+      <div><h4>Top gainers (universe)</h4><div id="moversUp"></div></div>
+      <div><h4>Top losers</h4><div id="moversDown"></div></div>
+      <div><h4>Most active ($ volume)</h4><div id="mostActive"></div></div>
+      <div><h4>Breadth · Context</h4><div id="breadthBox"></div></div>
+    </div>
+    <div class="w-sub note" id="anomalyBox"></div>
+  </section>
+
+  <section class="widget w-strips pro" id="wStrips">
+    <div class="w-head"><h2>Futures · Forex · Yields · Global</h2><span class="w-sub">Yahoo Finance</span></div>
+    <div class="w-sub note">Futures</div><div class="strip" id="futuresStrip"></div>
+    <div class="w-sub note">Forex majors</div><div class="strip" id="forexStrip"></div>
+    <div class="w-sub note">Treasury yields</div><div class="strip" id="yieldsStrip"></div>
+    <div class="w-sub note">Global indices</div><div class="strip" id="globalStrip"></div>
+  </section>
+
+  <section class="widget w-watchpro pro" id="wWatchPro">
+    <div class="w-head"><h2>Watchlists</h2>
+      <div><select id="wlSelect"></select> <button id="wlNewBtn" class="btn btn-mini">+ List</button> <button id="wlDelBtn" class="btn btn-mini">Delete</button></div>
+    </div>
+    <div class="wl-tools">
+      <input id="wlAddSymbol" type="text" placeholder="Add symbol…">
+      <button id="wlAddBtn" class="btn btn-mini">Add</button>
+      <button id="wlImportBtn" class="btn btn-mini">Import list</button>
+      <button id="wlExportBtn" class="btn btn-mini">Export</button>
+      <label class="w-sub"><input type="checkbox" id="wlColsToggle"> Columns</label>
+      <span class="w-sub" id="wlSummary"></span>
+    </div>
+    <div id="wlColPicker" class="hidden w-sub"></div>
+    <div class="table-wrap"><table id="wlTable"><thead></thead><tbody></tbody></table></div>
+    <div class="w-sub">Recently viewed: <span id="recentRail"></span></div>
+  </section>
+
+  <section class="widget w-screener pro" id="wScreener">
+    <div class="w-head"><h2>Screener</h2>
+      <div><select id="scrPreset"></select> <button id="scrRunBtn" class="btn btn-mini">Run</button> <button id="scrSaveBtn" class="btn btn-mini">Save preset</button> <button id="scrCsvBtn" class="btn btn-mini">CSV</button></div>
+    </div>
+    <div class="scr-filters">
+      <label>Type <select id="scrType"><option value="">All</option><option value="stock">Stocks</option><option value="crypto">Crypto</option></select></label>
+      <label>Min $ <input id="scrMinPrice" type="number" step="any"></label>
+      <label>Max $ <input id="scrMaxPrice" type="number" step="any"></label>
+      <label>Min 30d % <input id="scrMin30" type="number" step="any"></label>
+      <label>Min vol <input id="scrMinVol" type="number" step="any"></label>
+      <label>Cap tier <select id="scrTier"><option value="">Any</option><option>mega</option><option>large</option><option>mid</option><option>small</option><option>micro</option></select></label>
+      <label>Sector <input id="scrSector" type="text" placeholder="e.g. Fintech"></label>
+      <label>RSI min <input id="scrRsiMin" type="number"></label>
+      <label>RSI max <input id="scrRsiMax" type="number"></label>
+      <label>Near 52w <select id="scrNear52"><option value="">—</option><option value="high">High</option><option value="low">Low</option></select></label>
+      <label>MA cross <select id="scrMa"><option value="">—</option><option value="golden-cross">Golden cross</option><option value="death-cross">Death cross</option><option value="above">SMA50 &gt; SMA200</option><option value="below">SMA50 &lt; SMA200</option></select></label>
+      <label>Sort <select id="scrSort"><option value="pct30d">30d %</option><option value="pct24h">24h %</option><option value="pct7d">7d %</option><option value="volume24h">Volume</option><option value="marketCap">Market cap</option><option value="price">Price</option><option value="rsi">RSI</option></select></label>
+    </div>
+    <div class="w-sub" id="scrMeta"></div>
+    <div class="table-wrap"><table id="scrTable"><thead><tr><th>Asset</th><th>Price</th><th>24h</th><th>7d</th><th>30d</th><th>Volume</th><th>Cap</th><th>RSI</th><th>Sector/Category</th></tr></thead><tbody></tbody></table></div>
+    <div class="w-sub note">Sector rotation: <span id="sectorRotation"></span></div>
+  </section>
+
+  <section class="widget w-orders pro" id="wOrders">
+    <div class="w-head"><h2>Working Orders</h2><span class="w-sub" id="ordersMeta">paper only · fill engine checks live prices every cycle</span></div>
+    <div class="table-wrap"><table id="orderTable"><thead><tr><th>#</th><th>Placed</th><th>Side/Type</th><th>Asset</th><th>Qty</th><th>Filled</th><th>Limit/Stop</th><th>Expiry</th><th>Status</th><th></th></tr></thead><tbody></tbody></table></div>
+    <div class="empty hidden" id="orderEmpty">No orders yet. Use the Pro Order Ticket in the Trade panel.</div>
+    <div class="w-sub" id="killSwitchBox"></div>
+  </section>
+
+  <section class="widget w-analytics pro" id="wAnalytics">
+    <div class="w-head"><h2>Portfolio Analytics</h2>
+      <div><button id="benchBtn" class="btn btn-mini">vs S&amp;P 500</button> <button id="weeklyBtn" class="btn btn-mini">Weekly report</button> <button id="equityCsvBtn" class="btn btn-mini">Equity CSV</button></div>
+    </div>
+    <div class="analytics-grid">
+      <div><h4>Allocation</h4><canvas id="allocChart" width="220" height="220"></canvas><div class="w-sub" id="allocLegend"></div></div>
+      <div><h4>Equity curve</h4><canvas id="equityChart" width="420" height="220"></canvas><div class="w-sub" id="curveStats"></div></div>
+      <div><h4>Stats</h4><div id="statsBox"></div></div>
+      <div><h4>Risk</h4><div id="riskBox"></div>
+        <h4>What-if shock</h4>
+        <div class="whatif"><input id="whatIfPct" type="number" value="-10" step="1"> % <label><input type="checkbox" id="whatIfBeta"> beta-adjusted</label> <button id="whatIfBtn" class="btn btn-mini">Run</button></div>
+        <div class="w-sub" id="whatIfOut"></div>
+      </div>
+    </div>
+    <div id="benchBox" class="w-sub"></div>
+    <div id="weeklyBox" class="hidden"></div>
+    <div class="analytics-grid">
+      <div><h4>Daily P/L (realized)</h4><div id="dailyHeat" class="heat"></div></div>
+      <div><h4>Dividends — held stocks (trailing 12m, Yahoo events)</h4><div id="divBox"></div></div>
+      <div><h4>Beta vs S&amp;P 500</h4><div id="betaBox"></div></div>
+      <div><h4>FIFO tax lots (open)</h4><div id="lotsBox"></div></div>
+    </div>
+  </section>
+
+  <section class="widget w-alertcentre pro" id="wAlertCentre">
+    <div class="w-head"><h2>Alert Centre</h2>
+      <div><label class="w-sub"><input type="checkbox" id="alertSound"> sound</label> <label class="w-sub"><input type="checkbox" id="alertNotify"> browser notifications</label> <label class="w-sub"><input type="checkbox" id="alertDigest"> digest mode</label></div>
+    </div>
+    <div class="rule-form">
+      <select id="ruleKind"></select>
+      <input id="ruleSymbol" type="text" placeholder="Symbol">
+      <input id="ruleValue" type="number" step="any" placeholder="Value ($ / % / ×)">
+      <select id="ruleTemplate"><option value="">Template…</option><option value="breakout">Breakout watch (price above)</option><option value="dip">Dip alert (price below)</option><option value="mover">Big mover (±15% 24h)</option><option value="volspike">Volume spike (2×)</option></select>
+      <button id="ruleAddBtn" class="btn btn-mini">Add rule</button>
+    </div>
+    <div class="table-wrap"><table id="ruleTable"><thead><tr><th>Rule</th><th>Symbol</th><th>Params</th><th>Last fired</th><th>State</th><th></th></tr></thead><tbody></tbody></table></div>
+    <div class="wl-tools"><input id="alertSearch" type="text" placeholder="Search alert history…"><select id="alertKindFilter"><option value="">All kinds</option></select><button id="alertSearchBtn" class="btn btn-mini">Search</button></div>
+    <div class="alert-list" id="alertHistory"></div>
+  </section>
+
+  <section class="widget w-journal pro" id="wJournal">
+    <div class="w-head"><h2>Trade Journal</h2>
+      <div><button id="journalCsvBtn" class="btn btn-mini">Export CSV</button> <button id="journalImportBtn" class="btn btn-mini">Import CSV</button> <button id="journalPrintBtn" class="btn btn-mini">Print</button></div>
+    </div>
+    <div class="w-sub" id="journalStats"></div>
+    <div class="table-wrap"><table id="journalTable"><thead><tr><th>Asset</th><th>Entry</th><th>Exit</th><th>Qty</th><th>P/L</th><th>P/L %</th><th>Held</th><th>Source</th><th>Tags</th><th>Note</th><th></th></tr></thead><tbody></tbody></table></div>
+    <div class="empty hidden" id="journalEmpty">No closed trades yet — journal entries appear when positions close.</div>
+  </section>
+
+  <section class="widget w-research pro" id="wResearch">
+    <div class="w-head"><h2>Market Data — <span id="researchSymbol">select an asset</span></h2>
+      <div class="rtabs">
+        <button data-rtab="options" class="active">Options</button><button data-rtab="earnings">Earnings</button><button data-rtab="events">Div/Splits</button><button data-rtab="edgar">SEC / Insider</button><button data-rtab="analyst">Analyst</button><button data-rtab="short">Short Interest</button><button data-rtab="ipo">IPO</button><button data-rtab="econ">Economic</button><button data-rtab="supply">Crypto Supply</button><button data-rtab="checklist">Checklist</button><button data-rtab="compare">Compare</button>
+      </div>
+    </div>
+    <div id="researchBody">Pick a tab. Options, earnings, events and supply load for the selected asset; unavailable feeds say so honestly.</div>
+  </section>
+
+  <section class="widget w-news pro" id="wNews">
+    <div class="w-head"><h2>Market News</h2>
+      <div><select id="newsSource"><option value="">All sources</option><option>CNBC Markets</option><option>CoinTelegraph</option></select> <span class="w-sub" id="newsMeta"></span></div>
+    </div>
+    <div id="newsList" class="news-list"></div>
+    <div class="w-sub note">Sentiment tags are a keyword heuristic, labelled as such — not analyst sentiment.</div>
+  </section>
+
+  <section class="widget w-accounts pro" id="wAccounts">
+    <div class="w-head"><h2>Paper Accounts &amp; Cash Ledger</h2>
+      <div><input id="newAcctName" type="text" placeholder="New account name"> <input id="newAcctCash" type="number" value="1000" min="10" step="10"> <button id="newAcctBtn" class="btn btn-mini">Create</button></div>
+    </div>
+    <div class="wl-tools">
+      <input id="cashAmt" type="number" value="100" min="1"> <button id="depositBtn" class="btn btn-mini">Fake deposit</button> <button id="withdrawBtn" class="btn btn-mini">Fake withdraw</button>
+      <span class="w-sub">All fake money. Deposits/withdrawals are logged below.</span>
+    </div>
+    <div class="table-wrap"><table id="ledgerTable"><thead><tr><th>Time</th><th>Kind</th><th>Amount</th><th>Note</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section class="widget w-freshness pro" id="wFreshness">
+    <div class="w-head"><h2>Data Freshness Centre</h2><button id="freshBtn" class="btn btn-mini">Refresh</button></div>
+    <div id="freshBox" class="w-sub">—</div>
+  </section>
 </main>
 
 <footer class="foot">
@@ -227,6 +387,15 @@
   </div>
 </div>
 
+<!-- Command palette (v3 #96) -->
+<div class="modal hidden" id="paletteModal">
+  <div class="modal-card palette-card">
+    <input id="paletteInput" type="text" placeholder="Jump to a symbol or feature… (Esc closes)">
+    <div id="paletteList" class="palette-list"></div>
+  </div>
+</div>
+
 <script src="app.js"></script>
+<script src="pro.js"></script>
 </body>
 </html>

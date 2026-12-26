@@ -79,6 +79,119 @@ Clicking any stock or crypto anywhere (utility board, scanner, watchlist, positi
 
 The sim starts **fresh at $1,000** (was $10,000 in v1). Percentage rules unchanged: 10% max per position = $100, max 5 positions, −15% / +40% exits. **Existing v1 databases are reset on upgrade** (the clean option): on first v2 boot, positions/trades are cleared and cash is set to exactly $1,000, guarded by a one-time `meta:balanceVersion` flag so it never repeats; an alert records the reset. Fresh installs start at $1,000 directly.
 
+## v3 — Pro Workstation (branch `gizmo/pro-workstation-v3`)
+
+Jeff's v3 direction: a real-time pro workstation with Robinhood + Schwab/thinkorswim
+feature parity — still **paper trading only** (`paperOnly: true` everywhere; no broker
+login, no real money, no credentials). Plus the 100-feature expansion
+(see `FEATURES-100.md` — **95 shipped, 4 honest-unavailable, 1 queued**).
+
+- **Live everything** — a server cycle (60s, `LIVE_CYCLE_SEC`) refreshes held/watched
+  quotes, evaluates working orders + alert rules, snapshots equity, and pushes to the
+  UI over **SSE** (`/api/stream`) with a LIVE/STALE pill + polling fallback. Feeds are
+  keyless free sources (CoinGecko 60s cache, Yahoo) — the Freshness Centre says exactly
+  what "live" means here; nothing is dressed up as exchange streaming.
+- **Pro charts** — multi-pane (price + RSI/MACD/volume/stochastic/ATR subpanes),
+  SMA/EMA/EMA-ribbon/Bollinger/VWAP/Ichimoku, volume profile, compare + S&P 500
+  overlays, log scale, approximate pre/post shading (labelled), crosshair OHLC,
+  position/order/annotation price lines, PNG export, 1D–1Y. Indicators are computed
+  server-side from real OHLCV (`server/indicators.js`).
+- **Pro sim orders** — market, limit, stop, stop-limit, trailing stop, bracket with
+  OCO exit legs, standalone OCO pairs, GTC/day expiry, IOC/FOK, liquidity-based
+  partial fills, slippage model (0/0.1/0.5%), order timeline, kill switch
+  (daily max-loss blocks agent + manual buys). Fill engine: `server/orders.js`,
+  deterministically tested in `test/fill-engine.js` with stubbed prices.
+- **Watchlists** — multiple named lists, CRUD, import/export, sparklines, per-symbol
+  notes, column customizer, multi-sort, performance summary, recently-viewed rail.
+- **Screeners** — stock + crypto with price/change/volume/market-cap-tier/sector/
+  category/RSI/MA-cross/gap/relative-volume/52-week filters, built-in + saved
+  presets, CSV export, sector rotation. Stock rows carry full technicals from the
+  Yahoo 1y series; the free CoinGecko markets endpoint publishes no crypto
+  technicals, and the API says so.
+- **Analytics** — live P/L, allocation donut, equity curve with drawdown shading,
+  Sharpe + max drawdown from snapshots, beta + correlation vs ^GSPC, risk meter,
+  FIFO tax lots, realized/unrealized split, daily P/L heatmap, dividend tracker
+  (Yahoo events), what-if shock simulator, S&P 500 benchmark comparison,
+  auto weekly report, CSV exports.
+- **Market sections** — indices + sector-ETF heat, futures/forex/yields/global
+  strips, breadth, most-active, anomaly movers, Fear & Greed, BTC/ETH dominance,
+  RSS news (CNBC Markets + CoinTelegraph, sentiment = labelled keyword heuristic),
+  SEC EDGAR filing links + real Form 4 insider filings, CoinGecko supply/ATH block.
+- **Honest-unavailable, never fabricated** — options chain (Yahoo crumb-blocked),
+  earnings calendar (Nasdaq API doesn't answer keyless), analyst ratings,
+  short interest, IPO calendar, forward splits calendar, economic calendar.
+  Each ships an explicit unavailable state with the reason.
+- **Alert rules that fire** — price, % move, volume spike, indicator cross,
+  52-week/range break, utility grade change, earnings-within (data permitting),
+  watchlist-wide moves; evaluated every live cycle, with snooze/pause, digest
+  mode, sound/notification toggles, templates, searchable history.
+- **Trade journal** — FIFO entry/exit pairs with P/L + holding time, per-trade
+  notes, mistake tags, chart review mode, CSV import/export, print view.
+- **Paper accounts** — multiple accounts with per-account starting balances,
+  top-bar switcher, fake deposit/withdraw, full cash ledger.
+
+### After you pull (MSI)
+- **No `npm install` needed** — no new dependencies (SSE, indicators and RSS
+  parsing are all hand-rolled on Node built-ins + Express).
+- **DB migrations are automatic** — v3 tables/columns are created on first boot;
+  existing positions/trades/picks are preserved (positions table is rebuilt once
+  with a per-account key, guarded by a meta flag). The v2 $1,000 reset rule is
+  unchanged and does not re-run.
+- **Restart:** restart the `NexusHoodRallyDev` task (or `npm start`) — the server
+  starts the agent scanner and the live SSE cycle on boot.
+
+## v4 — Free data stack (branch `gizmo/free-data-stack-v4`, stacked on v3)
+
+The fragile keyless scraping is replaced with proper **free** APIs
+(`server/freefeeds.js`). Honest labelling is unchanged: every quote names its
+source, and the Data Freshness Centre tracks each feed separately.
+
+- **Crypto quote priority: Coinbase → Kraken → Alpaca (if keyed) → CoinGecko.**
+  Coinbase Exchange's public API is keyless and is now the primary crypto
+  source (REST stats + an optional websocket ticker using Node's built-in
+  WebSocket, REST polling as fallback); Kraken's public API (keyless, bulk
+  tickers, XBT→BTC / XDG→DOGE pair mapping) is second; CoinGecko stays the
+  discovery / market-cap / metadata source and the fallback. Crypto history
+  comes from Coinbase candles first, CoinGecko second. Coins Coinbase doesn't
+  list fall through automatically — nothing is invented for them.
+- **Stocks: Alpaca is primary when keyed.** With free Alpaca Basic keys in
+  `.env`, stock quotes/bars come from Alpaca (`feed=iex`, history back to
+  2016) ahead of Yahoo; without keys the module is cleanly inactive, Yahoo
+  stays primary, and the Freshness Centre says "Alpaca: not configured".
+- **CoinGecko demo key** — `COINGECKO_API_KEY` in `.env` is sent as the
+  `x-cg-demo-api-key` header (higher rate limits); anonymous still works.
+- **FRED** — with a free `FRED_API_KEY`, the Economic panel serves real latest
+  values (Federal Funds rate, CPI, unemployment, 10Y Treasury yield) labelled
+  FRED with observation dates. No key → the honest placeholder stays and names
+  the free-key option.
+
+### Free data stack setup (Jeff's steps — the only manual part)
+
+Keys are **free** and live **only** in the `.env` file on the MSI
+(`C:\dev\repos\Nexus-Hood-Rally\.env`). `.env` is git-ignored — **never commit
+a key**. Coinbase and Kraken need no key at all and work out of the box.
+
+1. **Alpaca (stocks, primary)** — create a free account at
+   https://alpaca.markets → log in → API keys are in the dashboard
+   (paper-trading account → "API Keys" → Generate). Add to `.env`:
+   `ALPACA_API_KEY_ID=...` and `ALPACA_API_SECRET_KEY=...`
+   (the `APCA_API_KEY_ID` / `APCA_API_SECRET_KEY` names are also accepted).
+   We only ever call Alpaca's **market-data** API — never its trading API.
+2. **CoinGecko demo key (crypto fallback, higher limits)** — free account at
+   https://www.coingecko.com/en/api → Dashboard → create a Demo API key.
+   Add: `COINGECKO_API_KEY=...`
+3. **FRED (economic indicators)** — free key at
+   https://fred.stlouisfed.org (My Account → API Keys → request key).
+   Add: `FRED_API_KEY=...`
+4. Restart the `NexusHoodRallyDev` task (or `npm start`). Open the Data
+   Freshness Centre: Coinbase/Kraken should show OK, Alpaca/FRED should flip
+   from "not configured" to configured once their keys are in place.
+
+Tests: `test/freefeeds.js` covers every new parser against fixtures
+(Coinbase/Kraken fixtures are real payloads captured 2026-12-26; Alpaca/FRED
+fixtures are labelled samples in the documented shapes, since those APIs are
+keyed) and both keyed/unkeyed config states. It runs as part of `npm run smoke`.
+
 ## A note on the universe
 
 `data/robinhood-universe.json` seeds the Robinhood-tradable universe (crypto via Robinhood Crypto; a watch seed list of Robinhood-listed low-priced stocks/ETFs). The under-$0.05 filter is applied **at scan time**. Listed stocks under $0.05 are rare on Robinhood because of exchange listing minimums (typically a $1 minimum bid), so the climbers board is expected to be **crypto-heavy**. That is transparency, not a bug.
@@ -93,11 +206,17 @@ server/feeds.js      CoinGecko / Yahoo / Stooq feeds, caching, feed health, mark
 server/agent.js      scanner scoring engine + agent auto-trade rules + scheduler
 server/paper.js      paper account: cash, positions, trades, live portfolio valuation
 server/utility.js    Utility Board grading, Meme Spotlight, graded-pick sim entries, /api/report aggregation
-public/              vanilla JS frontend (no build step): index.html, style.css, app.js
+server/indicators.js v3: SMA/EMA/RSI/MACD/VWAP/Bollinger/ATR/stochastic/Ichimoku/volume profile (pure math)
+server/orders.js     v3: pro order types + fill engine + kill switch
+server/pro.js        v3: watchlists, screener, analytics, alert rules, journal, accounts, compare, checklists
+server/market.js     v3: market overview/strips, breadth, anomalies, per-stock events, honest-unavailable states
+server/live.js       v3: 60s live cycle + SSE push (/api/stream) + freshness
+public/              vanilla JS frontend (no build step): index.html, style.css, app.js + pro.css, pro.js (v3)
 data/robinhood-universe.json   Robinhood-tradable universe seed
 data/utility-research.json     per-coin research: launch dates, utility classification, evidence, risk notes, news
 data/stock-research.json       light per-stock research for the report view
-test/smoke.js        end-to-end smoke test against a temp DB
+test/smoke.js        end-to-end smoke test against a temp DB (runs fill-engine first)
+test/fill-engine.js  deterministic fill-engine tests with stubbed prices (no network)
 ```
 
 State lives in `data/rally.db` (SQLite, WAL). Delete it to start completely fresh.

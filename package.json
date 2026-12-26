@@ -1,1 +1,21 @@
-{"dependencies":{"express":"^4.21.2"},"description":"Nexus Hood Rally — Robinhood Legend-style paper-trading terminal + under-$0.05 momentum scanner agent. Real market data, fake money. An Add Interactive Studio project.","engines":{"node":">=22"},"main":"server.js","name":"nexus-hood-rally","private":true,"scripts":{"dev":"node --watch server.js","smoke":"node test/smoke.js","start":"node server.js"},"type":"commonjs","version":"1.0.0"}
+{
+  "dependencies": {
+    "express": "^4.21.2"
+  },
+  "description": "Nexus Hood Rally \u2014 Robinhood Legend-style paper-trading terminal + under-$0.05 momentum scanner agent. Real market data, fake money. An Add Interactive Studio project.",
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "server.js",
+  "name": "nexus-hood-rally",
+  "private": true,
+  "scripts": {
+    "dev": "node --watch server.js",
+    "smoke": "node test/smoke.js",
+    "start": "node server.js",
+    "filltest": "node test/fill-engine.js",
+    "feedtest": "node test/freefeeds.js"
+  },
+  "type": "commonjs",
+  "version": "4.0.0"
+}
