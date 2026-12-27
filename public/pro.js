@@ -267,13 +267,19 @@ function buildChartControls() {
     P._extras = null; drawProChart();
   });
   const canvas = $('mainChart');
-  canvas.addEventListener('mousemove', (e) => {
+  // Pointer events, not mousemove: one handler serves mouse AND touch, so
+  // the crosshair tracks a finger drag on the phone exactly as it tracks
+  // the mouse on desktop (v11 — mobile.css sets touch-action:none on the
+  // canvas under the phone breakpoint so the drag isn't stolen by scroll).
+  const crossFromEvent = (e) => {
     if (!P._geom) return;
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const i = Math.round(((x - 8) / (rect.width - 16)) * (P._geom.series.length - 1));
     P.cross = i; drawProChart();
-  });
+  };
+  canvas.addEventListener('pointermove', crossFromEvent);
+  canvas.addEventListener('pointerdown', crossFromEvent);
   canvas.addEventListener('click', (e) => {
     // trade-from-chart (#20): set the ticket limit price from the click level
     if (!P._geom || !P._yInv) return;
@@ -643,7 +649,7 @@ function renderCorrelation(corr) {
     const bg = v >= 0 ? `rgba(0,200,5,${(0.12 + a * 0.55).toFixed(2)})` : `rgba(255,80,0,${(0.12 + a * 0.55).toFixed(2)})`;
     return `<td class="corr-cell${diag ? ' corr-diag' : ''}" style="background:${bg}" title="correlation ${v.toFixed(2)}">${v.toFixed(2)}</td>`;
   };
-  box.innerHTML = `<div class="table-wrap"><table class="corr-table"><thead><tr><th></th>${syms.map(s => `<th>${esc(s)}</th>`).join('')}</tr></thead><tbody>` +
+  box.innerHTML = `<div class="table-wrap corr-wrap"><table class="corr-table"><thead><tr><th></th>${syms.map(s => `<th>${esc(s)}</th>`).join('')}</tr></thead><tbody>` +
     syms.map(a => `<tr><th>${esc(a)}</th>${syms.map(b => cell(corr[a][b], a === b)).join('')}</tr>`).join('') +
     '</tbody></table></div>';
 }
