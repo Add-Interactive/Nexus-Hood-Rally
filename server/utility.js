@@ -104,6 +104,30 @@ function gradeStock(entry, row) {
   return { score, letter: letterFor(score), breakdown: parts, rubricBasis: 'stock rubric: business strength (30) + momentum (25) + liquidity (20) + track record (10) + risk (15)' };
 }
 
+/** Adapted stock rubric for UNRESEARCHED stocks (v10) — dynamic names like
+ * CLRB and universe stocks with no research entry. Only live-data components
+ * are scored: momentum (25) + liquidity (20) from the scan row, plus the same
+ * flat track-record points (10) the researched rubric gives every established
+ * listed company — normalised to 100 and labelled PARTIAL. Business strength
+ * (30) and risk (15) are research scores; with no research compiled they are
+ * NOT scored and NOT invented. */
+function gradeStockLive(row) {
+  const parts = { business: null, risk: null };
+  if (row) {
+    const mom30 = row.pct30d == null ? 0 : clamp((row.pct30d + 20) / 70, 0, 1) * 15;
+    const mom7 = row.pct7d == null ? 0 : clamp((row.pct7d + 10) / 30, 0, 1) * 10;
+    parts.momentum = Math.round((mom30 + mom7) * 10) / 10; // 0..25
+    parts.liquidity = row.volume24h ? Math.round(clamp((Math.log10(row.volume24h) - 5) / 3, 0, 1) * 20 * 10) / 10 : 0; // 0..20
+  } else { parts.momentum = 0; parts.liquidity = 0; }
+  parts.trackRecord = 8; // 0..10 — established listed company, same constant as gradeStock
+  const scored = parts.momentum + parts.liquidity + parts.trackRecord; // out of 55 live-data points
+  const score = Math.round((scored / 55) * 100);
+  return {
+    score, letter: letterFor(score), breakdown: parts, partial: true, scoredPoints: 55,
+    rubricBasis: 'adapted stock rubric — LIVE DATA ONLY (not researched): momentum (25) + liquidity (20) + track record (10), normalised to 100. Business strength (30) and risk (15) are not scored — no research has been compiled for this name, so they are left blank rather than invented.',
+  };
+}
+
 function failedCriteria(entry, m) {
   const fails = [];
   if (!entry.robinhood) fails.push('Not on Robinhood');
@@ -237,9 +261,10 @@ async function runUtilityCycle() {
 
 /* ---------------- Full research report ---------------- */
 async function reportFor(symbolRaw) {
-  const symbol = String(symbolRaw || '').toUpperCase();
-  const meta = feeds.lookup(symbol);
-  if (!meta) throw Object.assign(new Error(`Unknown symbol: ${symbol}`), { status: 404 });
+  const requested = String(symbolRaw || '').toUpperCase();
+  const meta = await feeds.lookupAsync(requested);
+  if (!meta) throw Object.assign(new Error(`Unknown symbol: ${requested}`), { status: 404 });
+  const symbol = meta.symbol; // canonical (dynamic class shares resolve BRK.B -> BRK-B)
   let quote = null, quoteError = null;
   try { quote = await feeds.getQuote(symbol); } catch (e) { quoteError = e.message; }
 
@@ -259,7 +284,7 @@ async function reportFor(symbolRaw) {
       const board = await evaluateBoard();
       const row = [...board.picks, ...board.evaluated, ...board.spotlight].find(r => r.symbol === symbol);
       return {
-        symbol, name: meta.name, type: 'crypto', quote, quoteError,
+        symbol, name: meta.name, type: 'crypto', dynamic: false, inUniverse: true, quote, quoteError,
         grade: row ? { score: row.gradeScore, letter: row.grade, breakdown: row.gradeBreakdown, rubricBasis: 'crypto rubric: utility strength (30) + momentum (25) + liquidity (20) + newness inside the 2y window (10) + risk (15)' } : null,
         recommendation: row?.recommendation || null, recommendationReason: row?.recommendationReason || null,
         qualifies: row ? row.failedCriteria.length === 0 : false, failedCriteria: row?.failedCriteria || [],
@@ -271,7 +296,7 @@ async function reportFor(symbolRaw) {
       };
     }
     return {
-      symbol, name: meta.name, type: 'crypto', quote, quoteError,
+      symbol, name: meta.name, type: 'crypto', dynamic: false, inUniverse: true, quote, quoteError,
       grade: null, recommendation: null, recommendationReason: null, qualifies: false, failedCriteria: [],
       research: null, researchNote: 'Full research not yet compiled for this asset — it is in the Robinhood universe but has not been through the utility-board research pass. Live price data above is real; no research prose has been invented for it.',
       history: null, news: [], newsFetchedAt: research.meta.newsFetchedAt, newsNote: 'No recent news found', sim,
@@ -281,11 +306,11 @@ async function reportFor(symbolRaw) {
   // Stocks
   const sEntry = stockResearch.stocks.find(s => s.symbol === symbol);
   let stockRow = null;
-  try { stockRow = await feeds.stockScanRow({ symbol, name: meta.name }); } catch { /* quote may still exist */ }
+  try { stockRow = await feeds.stockScanRow({ symbol: meta.symbol, name: meta.name }); } catch { /* quote may still exist */ }
   if (sEntry) {
     const g = gradeStock(sEntry, stockRow);
     return {
-      symbol, name: meta.name, type: 'stock', quote, quoteError,
+      symbol, name: meta.name, type: 'stock', dynamic: !!meta.dynamic, inUniverse: !meta.dynamic, quote, quoteError,
       grade: { score: g.score, letter: g.letter, breakdown: g.breakdown, rubricBasis: g.rubricBasis },
       recommendation: g.score >= SIM_MIN_SCORE ? 'Sim pick — watching in simulation' : g.score >= 65 ? 'Watch' : 'Pass',
       recommendationReason: 'Graded on the adapted stock rubric (business strength instead of token utility; track record instead of newness). Stocks are graded for the report only — the graded-pick sim buys crypto utility picks; the momentum agent and manual trades cover stocks.',
@@ -297,12 +322,22 @@ async function reportFor(symbolRaw) {
       sim,
     };
   }
+  // Unresearched stock — in the universe without a research entry, or (v10)
+  // a DYNAMIC stock resolved live from Yahoo because Jeff asked for it.
+  // Live data + the adapted live-data rubric; no research prose is invented.
+  const liveGrade = gradeStockLive(stockRow);
   return {
-    symbol, name: meta.name, type: 'stock', quote, quoteError,
-    grade: null, recommendation: null, recommendationReason: null, qualifies: null, failedCriteria: [],
-    research: null, researchNote: 'Full research not yet compiled for this asset — it is in the Robinhood universe but has not been through the research pass. Live price data above is real; no research prose has been invented for it.',
+    symbol, name: meta.name, type: 'stock', dynamic: !!meta.dynamic, inUniverse: !meta.dynamic, quote, quoteError,
+    grade: liveGrade,
+    recommendation: liveGrade.score >= 65 ? 'Watch' : 'Pass',
+    recommendationReason: 'Graded on live data only (adapted stock rubric — momentum, liquidity, track record). Business strength and risk are not scored because no research has been compiled for this name, so treat this as a data snapshot, not a researched recommendation. Dynamic names are never graded-pick or agent entries — those stay inside the curated universe.',
+    qualifies: null, failedCriteria: [],
+    research: null,
+    researchNote: meta.dynamic
+      ? `Not in the researched universe — ${meta.symbol} was resolved dynamically from live Yahoo Finance data because you asked for it. Full research has not been compiled: no business summary, no risk notes and no researched news file exist for it yet, and it is not part of the graded Utility Board or the agent's tradable set. Live price data above is real; no research prose has been invented for it.`
+      : 'Full research not yet compiled for this asset — it is in the Robinhood universe but has not been through the research pass. Live price data above is real; no research prose has been invented for it.',
     history: null, news: [], newsFetchedAt: stockResearch.meta.newsFetchedAt, newsNote: 'No recent news found', sim,
   };
 }
 
-module.exports = { evaluateBoard, runUtilityCycle, gradedPickCycle, reportFor, gradeCrypto, gradeStock, letterFor, SIM_MIN_SCORE, CRIT, research, stockResearch };
+module.exports = { evaluateBoard, runUtilityCycle, gradedPickCycle, reportFor, gradeCrypto, gradeStock, gradeStockLive, letterFor, SIM_MIN_SCORE, CRIT, research, stockResearch };

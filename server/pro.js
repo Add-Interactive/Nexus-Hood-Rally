@@ -39,22 +39,23 @@ function deleteWatchlist(id) {
 function watchlistItems(id) {
   return db.prepare('SELECT * FROM watchlist_items WHERE watchlist_id = ? ORDER BY added_ts').all(Number(id));
 }
-function addWatchItem(id, symbol, note) {
-  const meta = feeds.lookup(String(symbol || '').toUpperCase());
-  if (!meta) throw bad(`Symbol ${symbol} is not in the Robinhood universe`);
+async function addWatchItem(id, symbol, note) {
+  // v10: dynamic stocks (validated live against Yahoo) can be watched too.
+  const meta = await feeds.lookupAsync(String(symbol || '').toUpperCase());
+  if (!meta) throw bad(`Symbol ${symbol} is not in the universe and could not be validated as a US-listed stock`);
   db.prepare('INSERT INTO watchlist_items (watchlist_id, symbol, note, added_ts) VALUES (?,?,?,?) ON CONFLICT(watchlist_id, symbol) DO UPDATE SET note = excluded.note')
     .run(Number(id), meta.symbol, note ? String(note).slice(0, 200) : null, Date.now());
-  return { ok: true, symbol: meta.symbol };
+  return { ok: true, symbol: meta.symbol, dynamic: !!meta.dynamic };
 }
 function removeWatchItem(id, symbol) {
   db.prepare('DELETE FROM watchlist_items WHERE watchlist_id = ? AND symbol = ?').run(Number(id), String(symbol).toUpperCase());
   return { ok: true };
 }
-function importWatchlist(id, text) {
+async function importWatchlist(id, text) {
   const syms = String(text || '').split(/[\s,;]+/).map(s => s.trim().toUpperCase()).filter(Boolean);
   const added = [], skipped = [];
   for (const s of syms.slice(0, 100)) {
-    if (feeds.lookup(s)) { addWatchItem(id, s); added.push(s); } else skipped.push(s);
+    if (await feeds.lookupAsync(s)) { const r = await addWatchItem(id, s); added.push(r.symbol); } else skipped.push(s);
   }
   return { added, skipped };
 }
@@ -77,7 +78,8 @@ async function watchlistView(id, { spark = false } = {}) {
     }
     rows.push({
       symbol: it.symbol, name: quote?.name || feeds.lookup(it.symbol)?.name || it.symbol,
-      type: feeds.lookup(it.symbol)?.type, note: it.note, addedTs: it.added_ts,
+      type: feeds.lookup(it.symbol)?.type, dynamic: !!feeds.lookup(it.symbol)?.dynamic,
+      note: it.note, addedTs: it.added_ts,
       price: quote?.price ?? null, pct24h: quote?.pct24h ?? null, stale, sparkline,
     });
   }
@@ -373,11 +375,11 @@ function curveStats(curve) {
   return { sharpe, maxDrawdownPct: maxDd, days: days.length, note: sharpe == null ? 'Sharpe needs >= 3 days of snapshots.' : 'Sharpe from daily equity snapshots, risk-free rate 0 (estimate).' };
 }
 async function dailyCloses(symbol, days = 90) {
-  const meta = feeds.lookup(symbol);
+  const meta = await feeds.lookupAsync(symbol);
   if (!meta) return new Map();
   try {
     if (meta.type === 'stock') {
-      const chart = await feeds.yahooChart(symbol, days + 2);
+      const chart = await feeds.yahooChart(meta.symbol, days + 2);
       return new Map(chart.candles.map(c => [new Date(c.t).toISOString().slice(0, 10), c.close]));
     }
     const hist = await feeds.cryptoHistory(meta.coingeckoId, days, { withOhlc: false });
@@ -532,7 +534,7 @@ function listRules() { return db.prepare('SELECT * FROM alert_rules ORDER BY ts 
 function createRule(input) {
   if (!RULE_KINDS.includes(input.kind)) throw bad(`kind must be one of ${RULE_KINDS.join(', ')}`);
   const symbol = input.symbol ? String(input.symbol).toUpperCase() : null;
-  if (symbol && !feeds.lookup(symbol)) throw bad(`Symbol ${symbol} is not in the Robinhood universe`);
+  if (symbol && !feeds.lookup(symbol)) throw bad(`Symbol ${symbol} is not in the universe — open its quote or report once so it can be validated as a US-listed stock, then create the rule`);
   if (input.kind === 'watchlist_move' && !input.watchlistId) throw bad('watchlist_move rules require watchlistId');
   if (input.kind !== 'watchlist_move' && !symbol) throw bad('symbol is required for this rule kind');
   const info = db.prepare('INSERT INTO alert_rules (ts, symbol, watchlist_id, kind, params, label) VALUES (?,?,?,?,?,?)')
@@ -751,7 +753,7 @@ function addAnnotation(symbol, text, price) {
 function deleteAnnotation(id) { db.prepare('DELETE FROM annotations WHERE id = ?').run(Number(id)); return { ok: true }; }
 async function compareAssets(aSym, bSym) {
   const one = async (sym) => {
-    const meta = feeds.lookup(String(sym || '').toUpperCase());
+    const meta = await feeds.lookupAsync(String(sym || '').toUpperCase());
     if (!meta) throw bad(`Unknown symbol ${sym}`);
     const q = await feeds.getQuote(meta.symbol).catch(() => null);
     const rows = await screenerBaseRows().catch(() => []);

@@ -113,12 +113,13 @@ function wireRowActions(scope, findAsset) {
 async function loadSnapshot(asset) {
   try {
     const q = await api(`/api/quote/${asset.symbol}`);
+    if ($('snapDynTag')) $('snapDynTag').classList.toggle('hidden', !q.dynamic);
     $('snapPrice').textContent = fmtPrice(q.price);
     if ($('focusPrice')) $('focusPrice').textContent = `${fmtPrice(q.price)} · ${q.source || ''}`;
     $('snap24').textContent = fmtPct(q.pct24h); $('snap24').className = pctClass(q.pct24h);
     $('snap7').textContent = fmtPct(q.pct7d); $('snap7').className = pctClass(q.pct7d);
     $('snap30').textContent = fmtPct(q.pct30d); $('snap30').className = pctClass(q.pct30d);
-  } catch { $('snapPrice').textContent = 'feed unavailable'; }
+  } catch { $('snapPrice').textContent = 'feed unavailable'; if ($('snapDynTag')) $('snapDynTag').classList.add('hidden'); }
   const row = state.scan?.results?.find(r => r.symbol === asset.symbol);
   $('snapScore').textContent = row ? row.score + '/100' : '—';
 }
@@ -325,7 +326,7 @@ async function loadWatchlist() {
         <div><div class="wr-price">${q ? fmtPrice(q.price) : '…'}</div><div class="wr-pct ${pctClass(q?.pct24h)}">${q ? fmtPct(q.pct24h) + ' 24h' : a.type}</div></div>
         <button class="act-btn" data-act="trade" data-sym="${a.symbol}" title="Link this asset and jump to the Trade panel">Trade</button>
       </div>`;
-    }).join('') || '<div class="empty">No matches — clear the filter above or switch the type to All.</div>';
+    }).join('') || '<div class="empty">No matches in the curated universe — clear the filter, switch the type to All, or press ⌘K to look up any US-listed stock by ticker.</div>';
     $('watchList').querySelectorAll('.watch-row').forEach(el => el.addEventListener('click', () => {
       const a = universeCache.find(x => x.symbol === el.dataset.sym);
       openReport({ symbol: a.symbol, name: a.name, type: a.type });
@@ -370,7 +371,7 @@ async function loadPicks() {
     $('pickEmpty').classList.toggle('hidden', picks.length > 0);
     $('pickTable').querySelector('tbody').innerHTML = picks.map(p => `
       <tr data-sym="${p.symbol}" class="${state.selected?.symbol === p.symbol ? 'selected' : ''}">
-        <td><span class="sym">${p.symbol}</span><br><span class="w-sub">${fmtTime(p.entryTs)}${p.note ? ' · ' + esc(p.note) : ''}</span></td>
+        <td><span class="sym">${p.symbol}</span>${p.dynamic ? ' <span class="dyn-tag">NOT IN RESEARCHED UNIVERSE</span>' : ''}<br><span class="w-sub">${fmtTime(p.entryTs)}${p.note ? ' · ' + esc(p.note) : ''}</span></td>
         <td>${fmtPrice(p.entryPrice)}</td><td>${fmtPrice(p.currentPrice)}${p.stale ? ' <span class="stale-tag">STALE</span>' : ''}</td>
         <td class="${pctClass(p.pnlPct)}"><b>${fmtPct(p.pnlPct)}</b></td>
         <td class="pos">${fmtPct(p.bestPct)}</td><td class="neg">${fmtPct(p.worstPct)}</td>
@@ -512,6 +513,7 @@ async function openReport(asset) {
           : `<div class="r-kv"><div><span>Founded</span><b>${esc(r.history.founded || '—')}</b></div><div><span>Listing</span><b>${esc(r.history.listing || '—')}</b></div></div>`)
       : '<div class="news-none">Asset history not researched yet — no dates are invented here.</div>';
     $('reportBody').innerHTML = `
+      ${r.dynamic ? '<div class="dyn-tag dyn-tag-block">NOT IN RESEARCHED UNIVERSE — resolved live from Yahoo Finance because you asked for it; full research not yet compiled</div>' : ''}
       <div class="r-kv">
         <div><span>Live price</span><b>${fmtPrice(q?.price)}</b></div>
         <div><span>24h</span><b class="${pctClass(q?.pct24h)}">${fmtPct(q?.pct24h)}</b></div>

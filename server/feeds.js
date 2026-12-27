@@ -55,12 +55,99 @@ async function fetchJson(url, feed, timeoutMs = 15000) {
 const cryptoBySymbol = new Map(universe.crypto.map(c => [c.symbol, c]));
 const stockBySymbol = new Map(universe.stocks.map(s => [s.symbol, s]));
 
+/* ================= v10: dynamic stock resolution =================
+ * The curated universe files stay the ONLY source for crypto and for the
+ * agent / graded-pick tradable sets. But any US-listed stock outside the
+ * researched list must still be visible to the app (Jeff, 2026-12-27:
+ * he asked to watch CLRB and the app answered "Unknown symbol"). So a
+ * lookup() miss can be resolved dynamically: the symbol is validated
+ * against Yahoo's chart endpoint, and only a real chart (name + price)
+ * earns a dynamic meta { symbol, name, type:'stock', dynamic:true }.
+ * Dynamic metas live in their OWN cache — never in universeList(), never
+ * in the board, never in the agent's candidate lists (agent.js builds
+ * candidates from feeds.universe + cryptoMarkets(), which are static). */
+const SYMBOL_RE = /^[A-Z0-9][A-Z0-9.\-]{0,11}$/; // tickers + class shares (BRK.B / BRK-B), max 12 chars
+function sanitizeSymbol(raw) {
+  const s = String(raw || '').trim().toUpperCase();
+  return SYMBOL_RE.test(s) ? s : null;
+}
+
+const DYNAMIC_TTL_MS = 24 * 3600_000;      // revalidate a dynamic meta after 24h
+const DYNAMIC_MISS_TTL_MS = 10 * 60_000;   // failed validations are re-tried at most every 10 min
+const dynamicBySymbol = new Map();  // canonical symbol -> { symbol, name, type:'stock', dynamic:true, validatedAt }
+const dynamicAlias = new Map();     // symbol as entered (e.g. BRK.B) -> canonical symbol (BRK-B)
+const dynamicMisses = new Map();    // symbol -> ts of last failed validation
+
 function lookup(symbol) {
-  const s = String(symbol || '').toUpperCase();
+  const s = sanitizeSymbol(symbol);
+  if (!s) return null;
   if (cryptoBySymbol.has(s)) return { ...cryptoBySymbol.get(s), type: 'crypto' };
   if (stockBySymbol.has(s)) return { ...stockBySymbol.get(s), type: 'stock' };
+  const dyn = dynamicBySymbol.get(dynamicAlias.get(s) || s);
+  if (dyn) return { ...dyn };
   return null;
 }
+
+/** Validate one Yahoo symbol form. Returns { name, price } or null. */
+async function validateYahooStock(yahooSymbol) {
+  const chart = await yahooChart(yahooSymbol, 5);
+  const last = chart.prices[chart.prices.length - 1];
+  const price = chart.metaPrice ?? last?.price;
+  const name = chart.meta?.name;
+  // Require a real name (not just the ticker echoed back) and a real price.
+  if (!last || !(price > 0) || !name || name === yahooSymbol) return null;
+  return { name, price };
+}
+
+/**
+ * Attempt dynamic resolution for a symbol that missed the curated universe.
+ * Stocks only — an unknown symbol NEVER falls through to crypto sources.
+ * Class shares: if the dotted form (BRK.B) fails, the Yahoo dash form
+ * (BRK-B) is tried and becomes the canonical symbol, with the entered
+ * form kept as an alias so lookups by either spelling resolve.
+ */
+async function resolveDynamicStock(rawSymbol) {
+  const s = sanitizeSymbol(rawSymbol);
+  if (!s) return null;
+  const missAt = dynamicMisses.get(s);
+  if (missAt && Date.now() - missAt < DYNAMIC_MISS_TTL_MS) return null;
+  const forms = s.includes('.') ? [s, s.replace(/\./g, '-')] : [s];
+  for (const form of forms) {
+    try {
+      const v = await validateYahooStock(form);
+      if (v) {
+        const meta = { symbol: form, name: v.name, type: 'stock', dynamic: true, validatedAt: Date.now() };
+        dynamicBySymbol.set(form, meta);
+        if (form !== s) dynamicAlias.set(s, form);
+        dynamicMisses.delete(s);
+        return { ...meta };
+      }
+    } catch { /* Yahoo has nothing for this form — try the next / fail honestly */ }
+  }
+  dynamicMisses.set(s, Date.now());
+  return null;
+}
+
+/**
+ * Async lookup: curated universe first (sync), then dynamic stock
+ * resolution. Dynamic metas older than the TTL are revalidated; if
+ * revalidation fails (e.g. feed down), the cached meta is kept rather
+ * than making a watched stock vanish mid-session.
+ */
+async function lookupAsync(symbol) {
+  const hit = lookup(symbol);
+  if (hit) {
+    if (hit.dynamic && Date.now() - (hit.validatedAt || 0) > DYNAMIC_TTL_MS) {
+      const fresh = await resolveDynamicStock(hit.symbol);
+      return fresh || hit;
+    }
+    return hit;
+  }
+  return resolveDynamicStock(symbol);
+}
+
+/** Symbols currently registered as dynamic stocks (tests / introspection). */
+function dynamicSymbols() { return [...dynamicBySymbol.keys()]; }
 function universeList() {
   return [
     ...universe.crypto.map(c => ({ ...c, type: 'crypto' })),
@@ -285,7 +372,7 @@ async function yahooQuote(symbol, rangeDays = 5) {
  *  Crypto priority: Coinbase -> Kraken -> Alpaca crypto (if keyed) -> CoinGecko.
  *  Stocks: Alpaca snapshot (if keyed) -> Yahoo. */
 async function getQuote(symbol) {
-  const meta = lookup(symbol);
+  const meta = await lookupAsync(symbol);
   if (!meta) throw new Error(`Unknown symbol: ${symbol}`);
   if (meta.type === 'crypto') {
     for (const fn of [freefeeds.coinbaseQuote, freefeeds.krakenQuote, freefeeds.alpacaCryptoQuote]) {
@@ -297,13 +384,14 @@ async function getQuote(symbol) {
     return row;
   }
   if (freefeeds.alpacaConfigured()) {
-    try { const q = await freefeeds.alpacaStockQuote(meta.symbol); if (q) return { ...q, name: meta.name }; } catch { /* fall back to Yahoo */ }
+    try { const q = await freefeeds.alpacaStockQuote(meta.symbol); if (q) return { ...q, name: meta.name, dynamic: !!meta.dynamic }; } catch { /* fall back to Yahoo */ }
   }
   const chart = await yahooChart(meta.symbol, 5);
   const last = chart.prices[chart.prices.length - 1];
   const prev = chart.prices[chart.prices.length - 2];
   return {
     symbol: meta.symbol, name: meta.name, type: 'stock', source: 'Yahoo Finance',
+    dynamic: !!meta.dynamic,
     price: chart.metaPrice ?? last.price,
     pct24h: prev ? ((last.price - prev.price) / prev.price) * 100 : null,
     asOf: Date.now(),
@@ -314,7 +402,7 @@ async function getQuote(symbol) {
  *  Crypto: Coinbase candles first, CoinGecko fallback.
  *  Stocks: Alpaca bars (if keyed) first, Yahoo fallback. */
 async function getHistory(symbol, days) {
-  const meta = lookup(symbol);
+  const meta = await lookupAsync(symbol);
   if (!meta) throw new Error(`Unknown symbol: ${symbol}`);
   if (meta.type === 'crypto') {
     try { const h = await freefeeds.coinbaseHistory(meta.symbol, days); if (h && h.prices.length) return h; } catch { /* CoinGecko fallback */ }
@@ -536,4 +624,4 @@ async function edgarInsider(symbol, limit = 10) {
   return { available: true, source: 'SEC EDGAR Form 4', company: info.company, filings: out, asOf: Date.now() };
 }
 
-module.exports = { cryptoMarkets, cryptoHistory, yahooChart, yahooQuote, stockScanRow, getQuote, getHistory, getOptions, getEarnings, getNews, cryptoGlobal, fearGreed, cryptoDetail, edgarFor, edgarInsider, lookup, universeList, feedHealth, marketStatus, universe, freefeeds };
+module.exports = { cryptoMarkets, cryptoHistory, yahooChart, yahooQuote, stockScanRow, getQuote, getHistory, getOptions, getEarnings, getNews, cryptoGlobal, fearGreed, cryptoDetail, edgarFor, edgarInsider, lookup, lookupAsync, resolveDynamicStock, dynamicSymbols, sanitizeSymbol, universeList, feedHealth, marketStatus, universe, freefeeds };

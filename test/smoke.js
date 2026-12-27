@@ -362,7 +362,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const proJs6 = fs.readFileSync(path.join(pubDir, 'pro.js'), 'utf8');
     const shellJs6 = fs.readFileSync(path.join(pubDir, 'shell.js'), 'utf8');
     const health6 = await j('/api/health');
-    ok('health reports version 9.0.0 + paperOnly', health6.body.version === '9.0.0' && health6.body.paperOnly === true, `(v${health6.body.version})`);
+    ok('health reports version 10.0.0 + paperOnly', health6.body.version === '10.0.0' && health6.body.paperOnly === true, `(v${health6.body.version})`);
     ok('v6 shell pins the page: html,body 100vh + overflow hidden (no page scroll)',
       /html,\s*body\s*\{[^}]*height:\s*100vh[^}]*overflow:\s*hidden/.test(css6) && html6.includes('id="appShell"'));
     ok('v6 side menu has all five sections (Trade/Research/Watch/Markets/Account)',
@@ -505,6 +505,57 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       ['wGizmo', 'gzEquity', 'gzCountdown', 'gzCurve', 'gzPnl', 'gzCash', 'gzDeployed', 'wGizmoPositions', 'gzPositions', 'gzOrders', 'wGizmoWatch', 'gzWatching', 'gzRules', 'wGizmoLog', 'gzLog'].every(id => html6.includes(`id="${id}"`)));
     ok('v8 gizmo assets are wired (css + js served, js reads /api/gizmo, palette can jump there)',
       html6.includes('href="gizmo.css"') && html6.includes('src="gizmo.js"') && gzJs8.includes("api('/api/gizmo')") && proJs6.includes("['Gizmo — operator dashboard', 'wGizmo']") && gzCss8.includes('.gizmo-btn') && gzCss8.includes('.gz-dot'));
+
+    /* ---------------- v10: dynamic any-ticker stocks ----------------
+     * Jeff asked to watch CLRB (Cellectar Biosciences) and the app said
+     * "Unknown symbol". Any US-listed stock must now resolve dynamically
+     * against Yahoo — quote, report, watchlist, picks, orders — while the
+     * curated universe (agent + graded board) stays exactly as it was. */
+    const uniBefore10 = await j('/api/universe');
+    const qClrb = await j('/api/quote/CLRB');
+    if (qClrb.status === 200 && qClrb.body.price > 0) {
+      ok('v10 CLRB resolves dynamically (real Yahoo price + name)', /Cellectar/.test(qClrb.body.name || '') && qClrb.body.type === 'stock',
+        `(${qClrb.body.name} @ ${qClrb.body.price})`);
+      ok('v10 CLRB quote is flagged dynamic (not in researched universe)', qClrb.body.dynamic === true);
+      const repClrb = await j('/api/report/CLRB');
+      ok('v10 /api/report/CLRB returns 200 with the dynamic flag', repClrb.status === 200 && repClrb.body.dynamic === true && repClrb.body.inUniverse === false,
+        `(status=${repClrb.status})`);
+      ok('v10 CLRB report carries the adapted live-data rubric grade', !!repClrb.body.grade && repClrb.body.grade.partial === true && String(repClrb.body.grade.rubricBasis).includes('LIVE DATA ONLY'),
+        repClrb.body.grade ? `(grade ${repClrb.body.grade.letter} ${repClrb.body.grade.score}/100, business=${repClrb.body.grade.breakdown.business}, risk=${repClrb.body.grade.breakdown.risk})` : '(no grade)');
+      ok('v10 CLRB report is honest about missing research (note, no invented prose)',
+        typeof repClrb.body.researchNote === 'string' && repClrb.body.researchNote.includes('Not in the researched universe') && repClrb.body.research === null);
+      const histClrb = await j('/api/history/CLRB?days=90');
+      ok('v10 CLRB history works (chart path) and is flagged dynamic', histClrb.status === 200 && Array.isArray(histClrb.body.prices) && histClrb.body.prices.length > 0 && histClrb.body.dynamic === true,
+        `(${histClrb.body.prices?.length || 0} points)`);
+      const pickClrb = await j('/api/picks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol: 'CLRB', note: 'v10 smoke' }) });
+      ok('v10 CLRB can be added as a Jeff pick, priced live', pickClrb.status === 200 && pickClrb.body.pick?.entryPrice > 0 && pickClrb.body.pick?.dynamic === true,
+        pickClrb.body.pick ? `(entry ${pickClrb.body.pick.entryPrice})` : JSON.stringify(pickClrb.body).slice(0, 120));
+      if (pickClrb.body.pick?.id) await j(`/api/picks/${pickClrb.body.pick.id}`, { method: 'DELETE' });
+      const wlNew10 = await j('/api/watchlists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'v10 dynamic smoke' }) });
+      const wlId10 = wlNew10.body.watchlist?.id;
+      const wlAdd10 = await j(`/api/watchlists/${wlId10}/items`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol: 'CLRB' }) });
+      ok('v10 CLRB can be added to a watchlist', wlAdd10.status === 200 && wlAdd10.body.symbol === 'CLRB' && wlAdd10.body.dynamic === true, JSON.stringify(wlAdd10.body).slice(0, 120));
+      const wlView10 = await j(`/api/watchlists/${wlId10}`);
+      const wlRow10 = (wlView10.body.rows || []).find(r => r.symbol === 'CLRB');
+      ok('v10 watchlist view prices CLRB and flags it dynamic', !!wlRow10 && wlRow10.price > 0 && wlRow10.dynamic === true,
+        wlRow10 ? `(${wlRow10.name} @ ${wlRow10.price})` : '(row missing)');
+      if (wlId10) await j(`/api/watchlists/${wlId10}`, { method: 'DELETE' });
+      const ordClrb = await j('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol: 'CLRB', side: 'buy', type: 'limit', qty: 1, limitPrice: 0.01 }) });
+      ok('v10 operator order path resolves CLRB (far-below-market limit places, no fill)', ordClrb.status === 200 && !!ordClrb.body.order?.id, JSON.stringify(ordClrb.body).slice(0, 120));
+      if (ordClrb.body.order?.id) await j(`/api/orders/${ordClrb.body.order.id}/cancel`, { method: 'POST' });
+      const uniAfter10 = await j('/api/universe');
+      ok('v10 LEAK TEST: dynamic registration leaves the curated universe (agent + board sets) unchanged',
+        uniAfter10.body.assets.length === uniBefore10.body.assets.length && !uniAfter10.body.assets.some(a => a.symbol === 'CLRB'),
+        `(${uniBefore10.body.assets.length} assets before, ${uniAfter10.body.assets.length} after)`);
+    } else {
+      warn('v10 dynamic CLRB checks skipped (Yahoo unreachable from here?)', `status=${qClrb.status} ${qClrb.body.error || ''}`);
+    }
+    const qBad10 = await j('/api/quote/ZZZZZ9');
+    ok('v10 invalid symbol ZZZZZ9 still errors honestly', qBad10.status >= 400 && String(qBad10.body.error || '').includes('Unknown symbol'), `(status=${qBad10.status})`);
+    const repBad10 = await j('/api/report/ZZZZZ9');
+    ok('v10 invalid symbol ZZZZZ9 report 404s honestly', repBad10.status === 404, `(status=${repBad10.status})`);
+    const qDirty10 = await j('/api/quote/' + encodeURIComponent('CLRB;DROP'));
+    ok('v10 symbol input is sanitised (injection-shaped input rejected)', qDirty10.status >= 400, `(status=${qDirty10.status})`);
 
     const alerts = await j('/api/alerts');
     ok('alerts endpoint works', Array.isArray(alerts.body.alerts));
