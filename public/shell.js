@@ -25,6 +25,8 @@
   };
   function activateSection(sec) {
     document.querySelectorAll('.sm-item').forEach(b => b.classList.toggle('active', b.dataset.section === sec));
+    // v11: the phone bottom tab bar mirrors the side menu's active section
+    document.querySelectorAll('.mb-item').forEach(b => b.classList.toggle('active', b.dataset.section === sec));
     document.querySelectorAll('.view-panel').forEach(p => p.classList.toggle('active', p.dataset.view === sec));
     saveNav();
   }
@@ -61,6 +63,11 @@
     activateSection(b.dataset.section);
     if (state.selected && typeof window.loadChart === 'function') setTimeout(() => window.loadChart(), 30);
   }));
+  // v11: bottom tab bar buttons drive the exact same section switching
+  document.querySelectorAll('.mb-item').forEach(b => b.addEventListener('click', () => {
+    activateSection(b.dataset.section);
+    if (state.selected && typeof window.loadChart === 'function') setTimeout(() => window.loadChart(), 30);
+  }));
   document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => {
     const panel = document.getElementById(b.dataset.tab);
     if (panel) activateTab(panel);
@@ -78,4 +85,28 @@
 
   // Account -> Settings tab: the settings dialog is the real settings UI
   document.getElementById('openSettingsBtn')?.addEventListener('click', () => document.getElementById('settingsBtn')?.click());
+
+  /* v11 mobile table reflow: under the phone breakpoint (mobile.css) every
+     data table renders as label:value cards, the label being the column's
+     own <th> text. Copy each table's headers onto its cells as data-label —
+     one generic pass for every renderer, re-run (debounced) whenever the
+     DOM changes, since app.js/pro.js rebuild tbody HTML on every refresh.
+     The correlation matrix is excluded: it is inherently 2-D and keeps its
+     table form (its wrap scrolls internally instead). At desktop widths the
+     data-label attributes are inert — no CSS reads them there. */
+  function labelTables() {
+    document.querySelectorAll('table:not(.corr-table)').forEach(tbl => {
+      const heads = [...tbl.querySelectorAll('thead th')].map(th => th.textContent.trim());
+      if (!heads.length) return;
+      tbl.querySelectorAll('tbody tr').forEach(tr => {
+        [...tr.children].forEach((cell, i) => {
+          if (cell.tagName === 'TD' && heads[i] != null && cell.dataset.label !== heads[i]) cell.dataset.label = heads[i];
+        });
+      });
+    });
+  }
+  labelTables();
+  let labelTimer = null;
+  new MutationObserver(() => { clearTimeout(labelTimer); labelTimer = setTimeout(labelTables, 120); })
+    .observe(document.body, { childList: true, subtree: true });
 })();

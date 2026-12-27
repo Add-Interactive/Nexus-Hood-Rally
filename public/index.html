@@ -2,12 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Nexus Hood Rally — Paper Trading Terminal</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="pro.css">
 <link rel="stylesheet" href="shell.css">
 <link rel="stylesheet" href="gizmo.css">
+<link rel="stylesheet" href="mobile.css">
 </head>
 <body>
 <div class="shell" id="appShell">
@@ -486,6 +487,18 @@
     <footer class="foot">Nexus Hood Rally is a <b>paper-trading simulator</b> for education. Prices are real (Coinbase · Kraken · CoinGecko · Yahoo Finance, plus Alpaca/FRED when keyed) but no real money, orders or Robinhood account are involved. <b>Not financial advice.</b> Sub-5¢ assets are extremely volatile and risky.</footer>
   </div>
 </div>
+
+<!-- v11 mobile bottom tab bar: phone-width navigation (≤768px, mobile.css).
+     Hidden at every other width — the side menu owns desktop navigation.
+     Buttons mirror the side menu's data-section values; shell.js wires both. -->
+<nav class="mobilebar" id="mobileBar" aria-label="Sections">
+  <button class="mb-item" data-section="gizmo"><span class="mb-ico">⬢</span><span class="mb-label">Gizmo</span></button>
+  <button class="mb-item active" data-section="trade"><span class="mb-ico">📈</span><span class="mb-label">Trade</span></button>
+  <button class="mb-item" data-section="research"><span class="mb-ico">🔍</span><span class="mb-label">Research</span></button>
+  <button class="mb-item" data-section="watch"><span class="mb-ico">👁</span><span class="mb-label">Watch</span></button>
+  <button class="mb-item" data-section="markets"><span class="mb-ico">🌐</span><span class="mb-label">Markets</span></button>
+  <button class="mb-item" data-section="account"><span class="mb-ico">⚙</span><span class="mb-label">Account</span></button>
+</nav>
 
 <!-- Research report modal -->
 <div class="modal hidden" id="reportModal">

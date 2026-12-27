@@ -362,7 +362,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const proJs6 = fs.readFileSync(path.join(pubDir, 'pro.js'), 'utf8');
     const shellJs6 = fs.readFileSync(path.join(pubDir, 'shell.js'), 'utf8');
     const health6 = await j('/api/health');
-    ok('health reports version 10.0.0 + paperOnly', health6.body.version === '10.0.0' && health6.body.paperOnly === true, `(v${health6.body.version})`);
+    ok('health reports version 11.0.0 + paperOnly', health6.body.version === '11.0.0' && health6.body.paperOnly === true, `(v${health6.body.version})`);
     ok('v6 shell pins the page: html,body 100vh + overflow hidden (no page scroll)',
       /html,\s*body\s*\{[^}]*height:\s*100vh[^}]*overflow:\s*hidden/.test(css6) && html6.includes('id="appShell"'));
     ok('v6 side menu has all five sections (Trade/Research/Watch/Markets/Account)',
@@ -556,6 +556,52 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     ok('v10 invalid symbol ZZZZZ9 report 404s honestly', repBad10.status === 404, `(status=${repBad10.status})`);
     const qDirty10 = await j('/api/quote/' + encodeURIComponent('CLRB;DROP'));
     ok('v10 symbol input is sanitised (injection-shaped input rejected)', qDirty10.status >= 400, `(status=${qDirty10.status})`);
+
+    /* ================= v11 mobile makeover =================
+       Jeff on his phone: "The UI needs a mobile make over." The whole mobile
+       layout lives in ONE new stylesheet (mobile.css) behind a ≤768px media
+       query; the desktop stylesheets must carry NO mobile rules, and the
+       bottom tab bar must render nowhere outside that query. The harness
+       has no browser, so these are markup/CSS/JS-source checks plus served-
+       asset fetches — the real-device look remains Jeff's gate. */
+    const mobileCss = fs.readFileSync(path.join(pubDir, 'mobile.css'), 'utf8');
+    const desktopCss = ['style.css', 'pro.css', 'shell.css', 'gizmo.css']
+      .map(f => fs.readFileSync(path.join(pubDir, f), 'utf8')).join('\n');
+    const mediaAt = mobileCss.indexOf('@media (max-width: 768px)');
+    const mediaBlock = mediaAt >= 0 ? mobileCss.slice(mediaAt) : '';
+    ok('v11 mobile.css is linked AFTER the desktop stylesheets (so its gated rules win ties)',
+      html6.includes('href="mobile.css"') && html6.indexOf('href="mobile.css"') > html6.indexOf('href="gizmo.css"'));
+    ok('v11 bottom tab bar markup: bar + all six sections (gizmo + the five)',
+      html6.includes('id="mobileBar"') && ['gizmo', 'trade', 'research', 'watch', 'markets', 'account']
+        .every(sec => new RegExp(`class="mb-item[^"]*" data-section="${sec}"`).test(html6)));
+    ok('v11 bottom bar is display:none outside the media query (desktop never renders it)',
+      mediaAt > 0 && /\.mobilebar\s*\{\s*display:\s*none/.test(mobileCss.slice(0, mediaAt)));
+    ok('v11 phone breakpoint present with bottom-bar nav + side menu retired inside it',
+      mediaAt >= 0 && /\.mobilebar\s*\{[^}]*display:\s*flex/.test(mediaBlock) && /\.sidemenu\s*\{\s*display:\s*none/.test(mediaBlock));
+    ok('v11 mobile shell keeps the no-page-scroll discipline (100dvh + one internal tab scroll)',
+      mediaBlock.includes('100dvh') && /\.tab-grid\s*\{[^}]*overflow-y:\s*auto/.test(mediaBlock));
+    ok('v11 touch targets ≥44px inside the breakpoint (tab buttons, buttons, amount chips, buy/sell)',
+      (mediaBlock.match(/min-height:\s*44px/g) || []).length >= 8 && /\.amt-chips button\s*\{[^}]*min-height:\s*44px/.test(mediaBlock)
+        && /\.trade-btns \.btn\s*\{[^}]*min-height:\s*52px/.test(mediaBlock));
+    ok('v11 tables reflow to label:value cards (data-label ::before; header kept as labels, corr matrix excluded)',
+      mediaBlock.includes('content: attr(data-label)') && mediaBlock.includes(':not(.corr-table)') && mediaBlock.includes('.corr-wrap'));
+    ok('v11 chart is touch-driven under the breakpoint (touch-action none on the canvas)',
+      /#mainChart\s*\{[^}]*touch-action:\s*none/.test(mediaBlock));
+    ok('v11 operator view gets the priority phone treatment (36px equity hero, single-column grid, unbounded scrolls)',
+      /\.gz-equity\s*\{[^}]*font-size:\s*36px/.test(mediaBlock) && /\.gz-grid\s*\{[^}]*grid-template-columns:\s*1fr/.test(mediaBlock));
+    ok('v11 desktop stylesheets carry NO mobile rules (desktop layout untouched by construction)',
+      !desktopCss.includes('mobilebar') && !desktopCss.includes('max-width: 768px') && !desktopCss.includes('mb-item'));
+    ok('v11 shell.js wires the bottom bar + the generic table labeller (MutationObserver re-run)',
+      shellJs6.includes("querySelectorAll('.mb-item')") && shellJs6.includes('labelTables') && shellJs6.includes('MutationObserver') && shellJs6.includes('dataset.label'));
+    ok('v11 chart crosshair runs on pointer events (mouse + touch, one handler)',
+      proJs6.includes("addEventListener('pointermove'") && proJs6.includes("addEventListener('pointerdown'") && !proJs6.includes("addEventListener('mousemove'"));
+    ok('v11 correlation matrix keeps its own internally-scrolling wrap (corr-wrap)',
+      proJs6.includes('table-wrap corr-wrap'));
+    const mobileServed = await fetch(BASE + '/mobile.css');
+    const mobileServedText = await mobileServed.text();
+    ok('v11 /mobile.css is served with the phone media query', mobileServed.status === 200 && mobileServedText.includes('@media (max-width: 768px)'));
+    const rootServed = await (await fetch(BASE + '/')).text();
+    ok('v11 served / HTML carries the bottom tab bar', rootServed.includes('id="mobileBar"'));
 
     const alerts = await j('/api/alerts');
     ok('alerts endpoint works', Array.isArray(alerts.body.alerts));
