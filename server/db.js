@@ -287,6 +287,45 @@ for (const [table, col, ddl] of [
   }
 }
 
+/* --- v9 migrations: operator authority -----------------------------------
+ * 1) trades.source must accept 'operator' (the operator's own placements,
+ *    RULING 1) — same CHECK-rebuild pattern as the v2 'graded-pick'
+ *    migration, now copying the v3 columns (account_id, order_id) too.
+ * 2) positions.source: durable tag for WHO opened the position
+ *    ('manual' | 'agent' | 'graded-pick' | 'operator'). Additive column;
+ *    existing rows default to 'manual' — they are NOT retroactively
+ *    tagged operator or agent. */
+{
+  const t = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='trades'").get();
+  if (t && t.sql && !t.sql.includes("'operator'")) {
+    db.exec(`
+      ALTER TABLE trades RENAME TO trades_v8;
+      CREATE TABLE trades (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts INTEGER NOT NULL,
+        side TEXT NOT NULL CHECK (side IN ('buy','sell')),
+        symbol TEXT NOT NULL,
+        name TEXT,
+        asset_type TEXT NOT NULL,
+        qty REAL NOT NULL,
+        price REAL NOT NULL,
+        total REAL NOT NULL,
+        source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('agent','manual','graded-pick','operator')),
+        rationale TEXT,
+        account_id INTEGER NOT NULL DEFAULT 1,
+        order_id INTEGER
+      );
+      INSERT INTO trades (id, ts, side, symbol, name, asset_type, qty, price, total, source, rationale, account_id, order_id)
+        SELECT id, ts, side, symbol, name, asset_type, qty, price, total, source, rationale, account_id, order_id FROM trades_v8;
+      DROP TABLE trades_v8;
+    `);
+  }
+  const pcols = db.prepare('PRAGMA table_info(positions)').all().map(r => r.name);
+  if (!pcols.includes('source')) {
+    db.exec("ALTER TABLE positions ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'");
+  }
+}
+
 function getSetting(key, fallback) {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
   if (!row) return fallback;

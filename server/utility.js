@@ -214,7 +214,7 @@ async function gradedPickCycle(board) {
     if (spend < 1) break;
     const qty = spend / p.price;
     paper.setCash(paper.cash() - spend);
-    paper.applyBuy(p.symbol, p.name, 'crypto', qty, p.price);
+    paper.applyBuy(p.symbol, p.name, 'crypto', qty, p.price, 'graded-pick');
     paper.recordTrade({
       side: 'buy', symbol: p.symbol, name: p.name, assetType: 'crypto', qty, price: p.price,
       source: 'graded-pick',

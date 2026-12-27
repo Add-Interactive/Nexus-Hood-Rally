@@ -55,6 +55,10 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       require('child_process').execFileSync(process.execPath, [require('path').join(__dirname, 'freefeeds.js')], { stdio: 'inherit' });
       ok('free-feeds direct tests (fixture parsers/config, see above)', true);
     } catch { ok('free-feeds direct tests (fixture parsers/config)', false); }
+    try {
+      require('child_process').execFileSync(process.execPath, [require('path').join(__dirname, 'operator-authority.js')], { stdio: 'inherit' });
+      ok('operator-authority direct tests (v9 rulings, stubbed prices, see above)', true);
+    } catch { ok('operator-authority direct tests (v9 rulings, stubbed prices)', false); }
 
 
     const status = await j('/api/status');
@@ -358,7 +362,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const proJs6 = fs.readFileSync(path.join(pubDir, 'pro.js'), 'utf8');
     const shellJs6 = fs.readFileSync(path.join(pubDir, 'shell.js'), 'utf8');
     const health6 = await j('/api/health');
-    ok('health reports version 8.0.0 + paperOnly', health6.body.version === '8.0.0' && health6.body.paperOnly === true, `(v${health6.body.version})`);
+    ok('health reports version 9.0.0 + paperOnly', health6.body.version === '9.0.0' && health6.body.paperOnly === true, `(v${health6.body.version})`);
     ok('v6 shell pins the page: html,body 100vh + overflow hidden (no page scroll)',
       /html,\s*body\s*\{[^}]*height:\s*100vh[^}]*overflow:\s*hidden/.test(css6) && html6.includes('id="appShell"'));
     ok('v6 side menu has all five sections (Trade/Research/Watch/Markets/Account)',
