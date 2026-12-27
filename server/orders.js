@@ -34,6 +34,26 @@ function listOrders(status) {
 }
 function orderEvents(id) { return db.prepare('SELECT * FROM order_events WHERE order_id = ? ORDER BY ts ASC').all(Number(id)); }
 
+/* v9 RULING 2 — NO ORPHANS: cancel every still-working SELL order for a
+ * symbol in the active account (bracket legs, OCO siblings, trailing stops
+ * — the exit orders that "belong" to a position). Called from
+ * paper.applySell the moment a position closes, so no close path can leave
+ * legs working on a position that no longer exists. Buy orders are NOT
+ * touched: a working buy is a future entry, not part of this position.
+ * exceptOrderId spares the leg whose own fill caused the close. */
+function cancelPositionLegs(symbol, reason, exceptOrderId = null) {
+  const rows = db.prepare(`SELECT * FROM orders WHERE account_id = ? AND symbol = ? AND side = 'sell'
+    AND status IN ('working','triggered','partial')`).all(paper.activeAccountId(), symbol);
+  const cancelled = [];
+  for (const o of rows) {
+    if (exceptOrderId != null && o.id === Number(exceptOrderId)) continue;
+    db.prepare("UPDATE orders SET status='cancelled', updated_ts=? WHERE id=?").run(Date.now(), o.id);
+    orderEvent(o.id, 'cancelled', reason || 'Position closed — leg cancelled automatically (v9 no-orphans rule).');
+    cancelled.push(o.id);
+  }
+  return cancelled;
+}
+
 /** Day-order expiry: 16:00 America/New_York on the creation day. */
 function dayExpiryTs(fromTs) {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(fromTs));
@@ -114,7 +134,7 @@ async function attemptFill(order, price, reason, quote) {
       return null;
     }
     paper.setCash(paper.cash() - fillQty * effPrice);
-    paper.applyBuy(order.symbol, order.name, order.asset_type, fillQty, effPrice);
+    paper.applyBuy(order.symbol, order.name, order.asset_type, fillQty, effPrice, order.source || 'manual');
   } else {
     const pos = paper.positionOf(order.symbol);
     if (!pos || pos.qty <= 1e-12) {
@@ -123,7 +143,10 @@ async function attemptFill(order, price, reason, quote) {
       return null;
     }
     fillQty = Math.min(fillQty, pos.qty);
-    const sold = paper.applySell(order.symbol, fillQty);
+    // exceptOrderId: if this fill closes the position, applySell's
+    // no-orphans sweep must not cancel THIS leg mid-fill — its final
+    // status is written just below.
+    const sold = paper.applySell(order.symbol, fillQty, { exceptOrderId: order.id });
     fillQty = sold;
     paper.setCash(paper.cash() + fillQty * effPrice);
   }
@@ -137,9 +160,18 @@ async function attemptFill(order, price, reason, quote) {
   const newFilled = order.filled_qty + fillQty;
   const newAvg = order.avg_fill_price ? (order.avg_fill_price * order.filled_qty + effPrice * fillQty) / newFilled : effPrice;
   const complete = newFilled >= order.qty - 1e-9;
+  // v9: a SELL fill clamped to the position can close the position without
+  // completing the leg's own qty (the leg was sized to a larger position).
+  // The leg's work is done — mark it filled with the remainder cancelled
+  // instead of leaving it 'partial' on a position that no longer exists.
+  const posAfter = order.side === 'sell' ? paper.positionOf(order.symbol) : null;
+  const closedPosition = order.side === 'sell' && !posAfter;
   let status = complete ? 'filled' : 'partial';
   let remainderNote = null;
-  if (!complete && (isMarketRemainderCancel || order.time_in_force === 'ioc')) {
+  if (!complete && closedPosition) {
+    status = 'filled';
+    remainderNote = `Position fully closed by this fill: unfilled remainder ${(order.qty - newFilled).toFixed(6)} cancelled — no position remains (v9 no-orphans rule).`;
+  } else if (!complete && (isMarketRemainderCancel || order.time_in_force === 'ioc')) {
     status = 'filled';
     remainderNote = `${order.time_in_force === 'ioc' ? 'IOC' : 'Market'}: unfilled remainder ${(order.qty - newFilled).toFixed(6)} cancelled after partial fill.`;
   }
@@ -148,6 +180,23 @@ async function attemptFill(order, price, reason, quote) {
   orderEvent(order.id, complete || remainderNote ? 'filled' : 'partial-fill',
     `${order.side} ${fillQty} @ ${effPrice} — ${reason}${remainderNote ? ' ' + remainderNote : ''}`);
   addAlert('order-fill', order.symbol, `Order #${order.id} (${order.type}) ${order.side} ${paper.fmtQty(fillQty)} ${order.symbol} @ ${paper.fmtPrice(effPrice)} — ${reason}`);
+
+  // v9 partial-fill leg sizing: a partially filled OCO leg shrinks the
+  // position, so an untouched sibling leg would overhang what's left.
+  // Resize still-working siblings so their REMAINING qty equals the
+  // remaining position qty (fills are also clamped to the position at
+  // fill time, so an overhang could never oversell — this keeps the
+  // book honest instead of relying on the clamp).
+  if (order.side === 'sell' && !closedPosition && posAfter && order.oco_group) {
+    const siblings = db.prepare("SELECT * FROM orders WHERE oco_group = ? AND id != ? AND status IN ('working','triggered','partial')").all(order.oco_group, order.id);
+    for (const sib of siblings) {
+      const target = sib.filled_qty + posAfter.qty;
+      if (target < sib.qty - 1e-9) {
+        db.prepare('UPDATE orders SET qty=?, updated_ts=? WHERE id=?').run(target, Date.now(), sib.id);
+        orderEvent(sib.id, 'modified', `Leg resized to remaining position qty (${target}) after sibling order #${order.id} partially filled (v9).`);
+      }
+    }
+  }
 
   const fresh = getOrder(order.id);
   // Bracket: entry filled → place OCO exit pair sized to the filled qty.
@@ -235,6 +284,15 @@ async function placeOrder(input, opts = {}) {
     if (qty * q.price > paper.cash()) throw bad(`Insufficient paper cash ($${paper.cash().toFixed(2)} available)`);
   }
 
+  // v9 RULING 1 — OPERATOR TAGGING: an order is operator-tagged ONLY when
+  // the placement explicitly carries the operator flag (operator: true, or
+  // source: 'operator') — that's the operator's own tooling via the API.
+  // The UI's manual-trade flow never sets it, so Jeff's own manual trades
+  // stay source='manual' and keep their existing behaviour. The tag flows
+  // order -> trade -> position (set when the position is opened) and into
+  // bracket legs (spawnBracketChildren inherits the entry's source).
+  const source = input.operator === true || input.source === 'operator' ? 'operator' : (input.source || 'manual');
+
   const now = Date.now();
   const info = db.prepare(`INSERT INTO orders (ts, account_id, symbol, name, asset_type, side, type, qty, amount_usd, limit_price, stop_price, trail_pct, take_profit_price, stop_loss_price, expiry, expires_ts, time_in_force, status, peak_price, oco_group, source, note, created_ts, updated_ts)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
@@ -242,7 +300,7 @@ async function placeOrder(input, opts = {}) {
       limitPrice, stopPrice, trailPct, takeProfitPrice, stopLossPrice, expiry,
       expiry === 'day' ? dayExpiryTs(now) : null, tif, 'working',
       type === 'trailing-stop' ? (await quoteVia(priceFn, meta.symbol))?.price ?? null : null,
-      input.ocoGroup || null, input.source || 'manual', input.note ? String(input.note).slice(0, 200) : null, now, now);
+      input.ocoGroup || null, source, input.note ? String(input.note).slice(0, 200) : null, now, now);
   const order = getOrder(Number(info.lastInsertRowid));
   orderEvent(order.id, 'placed', `${side} ${type} ${qty} ${meta.symbol}${limitPrice ? ` limit ${limitPrice}` : ''}${stopPrice ? ` stop ${stopPrice}` : ''} (${expiry}${tif ? ', ' + tif.toUpperCase() : ''})`);
 
@@ -355,4 +413,4 @@ async function evaluateOrders(priceFn = livePriceFn) {
   return fills;
 }
 
-module.exports = { placeOrder, placeOco, cancelOrder, modifyOrder, evaluateOrders, attemptFill, listOrders, getOrder, orderEvents, dailyLossState, slippagePct, TYPES };
+module.exports = { placeOrder, placeOco, cancelOrder, modifyOrder, evaluateOrders, attemptFill, listOrders, getOrder, orderEvents, dailyLossState, slippagePct, TYPES, cancelPositionLegs };

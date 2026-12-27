@@ -172,6 +172,18 @@ async function agentCycle(results) {
 
   // --- Sells: stop-loss / take-profit / score collapse (checked for every held position) ---
   for (const pos of pf.positions) {
+    // v9 RULING 1 — OPERATOR EXEMPTION (operator ruling, 2026-12-26):
+    // positions tagged source='operator' are governed by their brackets
+    // and the operator's judgment ONLY. The house agent NEVER sells them —
+    // no stop-loss, no take-profit, no momentum-collapse exit, no trim.
+    // This exists because on 2026-12-26 the agent momentum-exited the
+    // operator's MON scout ~73 seconds after its OCO bracket was placed
+    // (score 17/100 vs the exit-below-25 rule), double-managing a position
+    // whose bracket WAS its risk plan. The agent keeps FULL authority —
+    // entries and exits — over positions it opens itself ('agent' and
+    // 'graded-pick'); 'manual' positions (Jeff's own UI trades) keep
+    // their pre-v9 behaviour and are still managed by these rules.
+    if (pos.source === 'operator') continue;
     if (pos.currentPrice == null || pos.pnlPct == null) continue;
     const scanRow = scoreBySymbol.get(pos.symbol);
     let reason = null;
@@ -209,7 +221,7 @@ async function agentCycle(results) {
     if (spend < 10) break;
     const qty = spend / r.price;
     paper.setCash(paper.cash() - spend);
-    paper.applyBuy(r.symbol, r.name, r.type, qty, r.price);
+    paper.applyBuy(r.symbol, r.name, r.type, qty, r.price, 'agent');
     paper.recordTrade({ side: 'buy', symbol: r.symbol, name: r.name, assetType: r.type, qty, price: r.price, source: 'agent', rationale: `Agent buy — score ${r.score}/100. ${r.rationale}` });
     addAlert('agent-buy', r.symbol, `Agent paper-bought ${paper.fmtQty(qty)} ${r.symbol} @ ${paper.fmtPrice(r.price)} ($${spend.toFixed(2)}) — score ${r.score}/100.`);
     held.add(r.symbol); slots--; cashAvail -= spend;
@@ -242,4 +254,4 @@ function restartTimer() {
   timer = setInterval(() => { runScan().catch(() => {}); }, Math.max(1, cfg.scanIntervalMin) * 60_000);
 }
 
-module.exports = { runScan, start, restartTimer, getLastScan: () => lastScan, scoreAsset };
+module.exports = { runScan, start, restartTimer, getLastScan: () => lastScan, scoreAsset, agentCycle };

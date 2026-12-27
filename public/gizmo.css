@@ -75,6 +75,9 @@
 .gz-pos-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .gz-pos-sym { font-size: 17px; font-weight: 900; }
 .gz-pos-sym span { font-size: 11px; color: var(--muted); font-weight: 600; }
+.gz-pos-sym .gz-tag { font-size: 9px; font-weight: 800; letter-spacing: .12em; padding: 2px 7px; border-radius: 999px; vertical-align: 3px; }
+.gz-tag-op { color: #062a33; background: var(--cyan, #22d3ee); }
+.gz-tag-agent { color: var(--muted); background: transparent; border: 1px solid var(--border, #2a3444); }
 .gz-pos-pl { font-size: 15px; font-weight: 900; }
 .gz-pos-nums { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); margin: 5px 0 8px; }
 .gz-pos-nums b { color: var(--text); }

@@ -96,8 +96,16 @@ function gzRenderPositions(d) {
     } else {
       meter = `<div class="w-sub" style="margin-top:6px">No live bracket legs found for this position on the book right now.</div>`;
     }
+    // v9: governance tag from the position's own source field — OPERATOR
+    // positions are bracket/operator-managed only; AGENT positions are the
+    // house agent's own. 'manual' (Jeff's UI trades) gets no chip.
+    const tag = p.source === 'operator'
+      ? '<span class="gz-tag gz-tag-op" title="Opened by the operator (Gizmo) — the house agent never exits this position">OPERATOR</span>'
+      : (p.source === 'agent' || p.source === 'graded-pick')
+        ? `<span class="gz-tag gz-tag-agent" title="Opened by the house agent (${esc(p.source)}) — agent rules manage it">AGENT</span>`
+        : '';
     return `<div class="gz-pos">
-      <div class="gz-pos-head"><div class="gz-pos-sym">${esc(p.symbol)} <span>${esc(p.name || '')}</span></div>
+      <div class="gz-pos-head"><div class="gz-pos-sym">${esc(p.symbol)} <span>${esc(p.name || '')}</span> ${tag}</div>
       <div class="gz-pos-pl ${pctClass(p.pnlPct)}">${p.pnlPct != null ? fmtPct(p.pnlPct) : '—'}${p.pnlUsd != null ? ` · ${fmtUsd(p.pnlUsd)}` : ''}</div></div>
       <div class="gz-pos-nums"><span>Units <b>${fmtQty(p.qty)}</b></span><span>Entry <b>${fmtPrice(p.avgCost)}</b></span><span>Now <b>${p.currentPrice != null ? fmtPrice(p.currentPrice) : '—'}</b>${p.stale ? ' <span class="neg">(stale)</span>' : ''}</span><span>Value <b>${fmtUsd(p.value)}</b></span></div>
       ${meter}

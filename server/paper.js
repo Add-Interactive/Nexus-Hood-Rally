@@ -64,26 +64,43 @@ function recordTrade({ side, symbol, name, assetType, qty, price, source, ration
   return { id: Number(info.lastInsertRowid), side, symbol, qty, price, total };
 }
 
-function applyBuy(symbol, name, assetType, qty, price) {
+function applyBuy(symbol, name, assetType, qty, price, source) {
   const now = Date.now();
   const acct = activeAccountId();
   const pos = db.prepare('SELECT * FROM positions WHERE symbol = ? AND account_id = ?').get(symbol, acct);
   if (pos) {
+    // Adding to an open position does NOT retag it: the position keeps the
+    // source of the trade that OPENED it (first writer wins, v9). Positions
+    // are fungible in one account; the tag is a governance label, not lots.
     const newQty = pos.qty + qty;
     const avg = (pos.qty * pos.avg_cost + qty * price) / newQty;
     db.prepare('UPDATE positions SET qty = ?, avg_cost = ?, updated_ts = ? WHERE symbol = ? AND account_id = ?').run(newQty, avg, now, symbol, acct);
   } else {
-    db.prepare('INSERT INTO positions (account_id, symbol, name, asset_type, qty, avg_cost, opened_ts, updated_ts) VALUES (?,?,?,?,?,?,?,?)')
-      .run(acct, symbol, name || symbol, assetType, qty, price, now, now);
+    db.prepare('INSERT INTO positions (account_id, symbol, name, asset_type, qty, avg_cost, opened_ts, updated_ts, source) VALUES (?,?,?,?,?,?,?,?,?)')
+      .run(acct, symbol, name || symbol, assetType, qty, price, now, now, source || 'manual');
   }
 }
-function applySell(symbol, qty) {
+function applySell(symbol, qty, opts = {}) {
   const acct = activeAccountId();
   const pos = db.prepare('SELECT * FROM positions WHERE symbol = ? AND account_id = ?').get(symbol, acct);
   if (!pos) return 0;
   const sellQty = Math.min(qty, pos.qty);
   const remaining = pos.qty - sellQty;
-  if (remaining <= 1e-12) db.prepare('DELETE FROM positions WHERE symbol = ? AND account_id = ?').run(symbol, acct);
+  if (remaining <= 1e-12) {
+    db.prepare('DELETE FROM positions WHERE symbol = ? AND account_id = ?').run(symbol, acct);
+    // v9 RULING 2 — NO ORPHANS: the moment a position ceases to exist, its
+    // still-working exit legs (bracket legs, OCO siblings, trailing stops)
+    // are cancelled. EVERY close path funnels through applySell (agent
+    // exit, manual close, order fills, CSV import), so enforcing it here
+    // makes the orphaned-leg state impossible rather than cleaned up.
+    // opts.exceptOrderId spares the leg whose own fill caused this close;
+    // the fill engine finalises that order's status itself.
+    try {
+      require('./orders').cancelPositionLegs(symbol,
+        'Position closed — exit legs cancelled automatically (v9 no-orphans rule).',
+        opts.exceptOrderId || null);
+    } catch { /* orders module unavailable (bare paper tests) — position close still stands */ }
+  }
   else db.prepare('UPDATE positions SET qty = ?, updated_ts = ? WHERE symbol = ? AND account_id = ?').run(remaining, Date.now(), symbol, acct);
   return sellQty;
 }
@@ -105,7 +122,7 @@ async function manualTrade({ symbol, side, amountUsd, qty }) {
     if (spend > cash()) throw Object.assign(new Error(`Insufficient paper cash ($${cash().toFixed(2)} available)`), { status: 400 });
     const q = spend / price;
     setCash(cash() - spend);
-    applyBuy(meta.symbol, meta.name, meta.type, q, price);
+    applyBuy(meta.symbol, meta.name, meta.type, q, price, 'manual');
     const t = recordTrade({ side, symbol: meta.symbol, name: meta.name, assetType: meta.type, qty: q, price, source: 'manual', rationale: `Manual paper buy of $${spend.toFixed(2)} at live ${quote.source} price.` });
     addAlert('trade', meta.symbol, `You paper-bought ${fmtQty(q)} ${meta.symbol} @ ${fmtPrice(price)} ($${spend.toFixed(2)})`);
     return t;
@@ -140,6 +157,7 @@ async function portfolio() {
     positionsValue += value; costBasis += p.qty * p.avg_cost;
     positions.push({
       symbol: p.symbol, name: p.name, type: p.asset_type, qty: p.qty, avgCost: p.avg_cost,
+      source: p.source || 'manual', // v9: who opened it ('operator' | 'agent' | 'graded-pick' | 'manual')
       currentPrice: cur, value, pnlPct, pnlUsd: cur != null ? value - p.qty * p.avg_cost : null,
       openedTs: p.opened_ts, stale,
     });

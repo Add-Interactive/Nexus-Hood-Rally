@@ -322,11 +322,11 @@ function importTradesCsv(text) {
     const qty = Number(qtyRaw), price = Number(priceRaw);
     const ts = tsRaw ? new Date(tsRaw).getTime() : Date.now();
     if (!meta || !['buy', 'sell'].includes(side) || !(qty > 0) || !(price > 0)) { errors.push(`row ${i + 2}: invalid (symbol/side/qty/price)`); continue; }
-    const source = ['agent', 'manual', 'graded-pick'].includes(sourceRaw) ? sourceRaw : 'manual';
+    const source = ['agent', 'manual', 'graded-pick', 'operator'].includes(sourceRaw) ? sourceRaw : 'manual';
     if (side === 'buy') {
       if (qty * price > paper.cash()) { errors.push(`row ${i + 2}: insufficient paper cash`); continue; }
       paper.setCash(paper.cash() - qty * price);
-      paper.applyBuy(symbol, meta.name, meta.type, qty, price);
+      paper.applyBuy(symbol, meta.name, meta.type, qty, price, source);
     } else {
       const sold = paper.applySell(symbol, qty);
       if (!(sold > 0)) { errors.push(`row ${i + 2}: no open position to sell`); continue; }
