@@ -453,7 +453,7 @@ async function renderWatchlistView() {
   });
   $('wlTable').querySelector('tbody').innerHTML = rows.map(r => `<tr data-sym="${r.symbol}">
     ${vis.map(([k]) => {
-      if (k === 'symbol') return `<td><b>${r.symbol}</b> <span class="w-sub">${esc(r.name || '')}</span></td>`;
+      if (k === 'symbol') return `<td><b>${r.symbol}</b> <span class="w-sub">${esc(r.name || '')}</span>${r.dynamic ? ' <span class="dyn-tag">NOT IN RESEARCHED UNIVERSE</span>' : ''}</td>`;
       if (k === 'price') return `<td>${r.stale ? 'STALE' : fmtPrice(r.price)}</td>`;
       if (k === 'pct24h') return `<td class="${pctClass(r.pct24h)}">${fmtPct(r.pct24h)}</td>`;
       if (k === 'spark') return `<td>${r.sparkline ? sparkSvg(r.sparkline) : '—'}</td>`;
@@ -494,7 +494,21 @@ function sparkSvg(pts) {
 async function jumpToSymbol(symbol) {
   const uni = await apiJ('/api/universe');
   const a = uni.assets.find(x => x.symbol === symbol);
-  if (a) { selectAsset({ symbol: a.symbol, name: a.name, type: a.type }); post('/api/recent', { symbol }); }
+  if (a) { selectAsset({ symbol: a.symbol, name: a.name, type: a.type }); post('/api/recent', { symbol }); return; }
+  // v10: not in the curated universe — try dynamic stock resolution. The
+  // quote endpoint validates the ticker against Yahoo; on success the
+  // asset links like any other (snapshot shows the not-researched tag).
+  try {
+    const q = await apiJ(`/api/quote/${encodeURIComponent(symbol)}`);
+    if (q && q.price != null) {
+      selectAsset({ symbol: q.symbol, name: q.name, type: 'stock' });
+      post('/api/recent', { symbol: q.symbol });
+      return;
+    }
+    throw new Error('no live quote');
+  } catch {
+    toast(`Unknown symbol: ${symbol} — not in the universe and not a validatable US-listed stock.`);
+  }
 }
 
 /* =============== Screener =============== */
@@ -870,6 +884,11 @@ async function openPalette() {
   const render = (q) => {
     const items = [];
     for (const a of uni.assets) if (!q || a.symbol.includes(q) || a.name.toUpperCase().includes(q)) items.push({ label: `${a.symbol} — ${a.name}`, run: () => jumpToSymbol(a.symbol) });
+    // v10: any-ticker lookup — a plausible ticker with no universe match can
+    // still be resolved live as a US-listed stock.
+    if (q && /^[A-Z0-9][A-Z0-9.\-]{0,11}$/.test(q) && !uni.assets.some(a => a.symbol === q)) {
+      items.unshift({ label: `Look up ${q} — any US-listed stock (live validation)`, run: () => jumpToSymbol(q) });
+    }
     for (const [label, id] of FEATURE_JUMPS) if (!q || label.toUpperCase().includes(q)) items.push({ label: `Go to: ${label}`, run: () => window.nhrGoto && window.nhrGoto(id) });
     $('paletteList').innerHTML = items.slice(0, 14).map((it, i) => `<div class="palette-item" data-pi="${i}">${esc(it.label)}</div>`).join('');
     $('paletteList').querySelectorAll('[data-pi]').forEach(el => el.addEventListener('click', () => { items[Number(el.dataset.pi)].run(); $('paletteModal').classList.add('hidden'); }));

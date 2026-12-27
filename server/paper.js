@@ -110,8 +110,8 @@ function positionOf(symbol) {
 
 /** Manual paper trade from the UI. amountUsd for buys; qty or 'all' for sells. */
 async function manualTrade({ symbol, side, amountUsd, qty }) {
-  const meta = feeds.lookup(symbol);
-  if (!meta) throw Object.assign(new Error(`Symbol ${symbol} is not in the Robinhood universe`), { status: 400 });
+  const meta = await feeds.lookupAsync(symbol);
+  if (!meta) throw Object.assign(new Error(`Symbol ${symbol} is not in the universe and could not be validated as a US-listed stock`), { status: 400 });
   const quote = await feeds.getQuote(meta.symbol);
   const price = quote.price;
   if (!(price > 0)) throw Object.assign(new Error('No live price available'), { status: 502 });

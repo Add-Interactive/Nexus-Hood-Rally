@@ -230,8 +230,12 @@ function spawnBracketChildren(entry) {
 /* ---------------- Placement ---------------- */
 async function placeOrder(input, opts = {}) {
   const priceFn = opts.priceFn || livePriceFn;
-  const meta = feeds.lookup(String(input.symbol || '').toUpperCase());
-  if (!meta) throw bad(`Symbol ${input.symbol} is not in the Robinhood universe`);
+  // v10: dynamic stocks (validated live against Yahoo) are tradeable in the
+  // paper sim through the operator/manual order paths. The house agent and
+  // graded-pick engine still trade ONLY the curated universe — they never
+  // consult lookupAsync (their candidate lists come from the static files).
+  const meta = await feeds.lookupAsync(String(input.symbol || '').toUpperCase());
+  if (!meta) throw bad(`Symbol ${input.symbol} is not in the universe and could not be validated as a US-listed stock`);
   const side = input.side;
   if (!['buy', 'sell'].includes(side)) throw bad("side must be 'buy' or 'sell'");
   const type = input.type || 'market';

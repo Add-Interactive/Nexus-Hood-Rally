@@ -31,7 +31,7 @@ const badReq = (msg) => Object.assign(new Error(msg), { status: 400 });
 
 app.get('/api/health', (req, res) => {
   res.json({
-    ok: true, app: 'nexus-hood-rally', version: '9.0.0', time: new Date().toISOString(),
+    ok: true, app: 'nexus-hood-rally', version: '10.0.0', time: new Date().toISOString(),
     paperOnly: true,
     feeds: feeds.feedHealth,
     lastScanTs: agent.getLastScan()?.ts || null,
@@ -77,7 +77,7 @@ app.get('/api/quote/:symbol', wrap(async (req, res) => {
 app.get('/api/history/:symbol', wrap(async (req, res) => {
   const days = [1, 7, 30, 90, 180, 365].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
   const hist = await feeds.getHistory(req.params.symbol, days);
-  const meta = feeds.lookup(req.params.symbol);
+  const meta = await feeds.lookupAsync(req.params.symbol);
   // SMA(10) overlay computed server-side from closes
   const closes = hist.prices.map(p => p.price);
   const sma = hist.prices.map((p, i) => {
@@ -92,7 +92,7 @@ app.get('/api/history/:symbol', wrap(async (req, res) => {
     const candles = hist.candles.map(c => ({ ...c, volume: volByT.get(c.t) || 0 }));
     bundle = indicators.bundle(candles);
   }
-  res.json({ symbol: meta.symbol, name: meta.name, type: meta.type, days, ...hist, sma, indicators: bundle });
+  res.json({ symbol: meta.symbol, name: meta.name, type: meta.type, dynamic: !!meta.dynamic, days, ...hist, sma, indicators: bundle });
 }));
 
 /* ---------------- Paper trading ---------------- */
@@ -153,6 +153,7 @@ async function pickView(p) {
   }
   return {
     id: p.id, symbol: p.symbol, name: p.name, type: p.asset_type,
+    dynamic: !!feeds.lookup(p.symbol)?.dynamic,
     entryPrice: p.entry_price, entryTs: p.entry_ts, currentPrice: cur,
     pnlPct: pct, bestPct: p.best_pct, worstPct: p.worst_pct,
     verdict, note: p.note, stale,
@@ -167,8 +168,8 @@ app.get('/api/picks', wrap(async (req, res) => {
 app.post('/api/picks', wrap(async (req, res) => {
   const { symbol, note } = req.body || {};
   if (!symbol || typeof symbol !== 'string') throw badReq('symbol is required');
-  const meta = feeds.lookup(symbol.toUpperCase());
-  if (!meta) throw badReq(`Symbol ${symbol} is not tradable on Robinhood / not in the universe`);
+  const meta = await feeds.lookupAsync(symbol.toUpperCase());
+  if (!meta) throw badReq(`Symbol ${symbol} is not in the universe and could not be validated as a US-listed stock`);
   const quote = await feeds.getQuote(meta.symbol);
   const now = Date.now();
   try {
@@ -250,15 +251,13 @@ app.post('/api/watchlists', (req, res) => {
 });
 app.delete('/api/watchlists/:id', (req, res) => res.json(pro.deleteWatchlist(req.params.id)));
 app.get('/api/watchlists/:id', wrap(async (req, res) => res.json(await pro.watchlistView(req.params.id, { spark: req.query.spark === '1' }))));
-app.post('/api/watchlists/:id/items', (req, res) => {
-  try { res.json(pro.addWatchItem(req.params.id, (req.body || {}).symbol, (req.body || {}).note)); }
-  catch (e) { res.status(e.status || 500).json({ error: e.message }); }
-});
+app.post('/api/watchlists/:id/items', wrap(async (req, res) => {
+  res.json(await pro.addWatchItem(req.params.id, (req.body || {}).symbol, (req.body || {}).note));
+}));
 app.delete('/api/watchlists/:id/items/:symbol', (req, res) => res.json(pro.removeWatchItem(req.params.id, req.params.symbol)));
-app.post('/api/watchlists/:id/import', (req, res) => {
-  try { res.json(pro.importWatchlist(req.params.id, (req.body || {}).text)); }
-  catch (e) { res.status(e.status || 500).json({ error: e.message }); }
-});
+app.post('/api/watchlists/:id/import', wrap(async (req, res) => {
+  res.json(await pro.importWatchlist(req.params.id, (req.body || {}).text));
+}));
 app.get('/api/watchlists/:id/export', (req, res) => {
   const items = pro.watchlistItems(req.params.id);
   res.type('text/plain').send(items.map(i => i.symbol).join('\n'));
