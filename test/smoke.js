@@ -13,6 +13,10 @@ const path = require('path');
 const PORT = 4199;
 const BASE = `http://localhost:${PORT}`;
 const tmpDb = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'nhr-smoke-')), 'test.db');
+// v8: the smoke server's gizmo log is a COPY of the real seed in the temp
+// dir — GET checks see the true seed, POST appends land on the copy, and
+// the committed data/gizmo-log.json is never polluted by the test run.
+fs.copyFileSync(path.join(__dirname, '..', 'data', 'gizmo-log.json'), path.join(path.dirname(tmpDb), 'gizmo-log.json'));
 
 let passed = 0, failed = 0, warned = 0;
 const ok = (name, cond, extra = '') => {
@@ -31,7 +35,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   console.log('Nexus Hood Rally — smoke test');
   const server = spawn(process.execPath, ['server.js'], {
     cwd: path.join(__dirname, '..'),
-    env: { ...process.env, PORT: String(PORT), NHR_DB_PATH: tmpDb, AGENT_AUTOTRADE: 'false', SCAN_INTERVAL_MIN: '60' },
+    env: { ...process.env, PORT: String(PORT), NHR_DB_PATH: tmpDb, NHR_GIZMO_LOG_PATH: path.join(path.dirname(tmpDb), 'gizmo-log.json'), AGENT_AUTOTRADE: 'false', SCAN_INTERVAL_MIN: '60' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   server.stderr.on('data', d => process.stderr.write('[server] ' + d));
@@ -354,7 +358,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const proJs6 = fs.readFileSync(path.join(pubDir, 'pro.js'), 'utf8');
     const shellJs6 = fs.readFileSync(path.join(pubDir, 'shell.js'), 'utf8');
     const health6 = await j('/api/health');
-    ok('health reports version 7.0.0 + paperOnly', health6.body.version === '7.0.0' && health6.body.paperOnly === true, `(v${health6.body.version})`);
+    ok('health reports version 8.0.0 + paperOnly', health6.body.version === '8.0.0' && health6.body.paperOnly === true, `(v${health6.body.version})`);
     ok('v6 shell pins the page: html,body 100vh + overflow hidden (no page scroll)',
       /html,\s*body\s*\{[^}]*height:\s*100vh[^}]*overflow:\s*hidden/.test(css6) && html6.includes('id="appShell"'));
     ok('v6 side menu has all five sections (Trade/Research/Watch/Markets/Account)',
@@ -462,6 +466,41 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
         !!corr.SHIB && Math.abs(corr.SHIB.SHIB - 1) < 1e-9, `(${Object.keys(corr).join(', ') || 'empty'})`);
       await j('/api/trade', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol: 'SHIB', side: 'sell', qty: 'all' }) });
     } else warn('v7 correlation diagonal check skipped (no live quote for the test buy)');
+
+    /* ================= v8 Gizmo operator dashboard =================
+       The smoke server runs with NHR_GIZMO_LOG_PATH pointed at the temp
+       dir, so the POST round-trip below exercises the real append path
+       without ever touching the committed seed log. */
+    const gz = await j('/api/gizmo');
+    ok('v8 /api/gizmo returns the mandate ($1,000 start, Jan 30 2027 target, paperOnly)',
+      gz.status === 200 && gz.body.paperOnly === true && gz.body.mandate?.startEquity === 1000 && gz.body.mandate?.targetDate === '2027-01-30' && typeof gz.body.mandate?.msRemaining === 'number',
+      gz.status === 200 ? `(${gz.body.mandate?.daysRemaining} days remaining)` : JSON.stringify(gz.body).slice(0, 150));
+    ok('v8 /api/gizmo carries the seeded decision log (mandate + shortlist + MON scout)',
+      Array.isArray(gz.body.log) && gz.body.log.some(e => e.kind === 'mandate') && gz.body.log.some(e => e.kind === 'shortlist') && gz.body.log.some(e => e.kind === 'trade' && e.symbol === 'MON'),
+      `(${gz.body.log?.length || 0} entries)`);
+    ok('v8 /api/gizmo book block is the live book (equity/cash numbers, curve array, positions array)',
+      typeof gz.body.book?.equity === 'number' && typeof gz.body.book?.cash === 'number' && Array.isArray(gz.body.curve) && Array.isArray(gz.body.positions) && Array.isArray(gz.body.workingOrders));
+    ok('v8 /api/gizmo shows the operator rules + watch list shape',
+      Array.isArray(gz.body.rules) && gz.body.rules.length >= 5 && Array.isArray(gz.body.watching),
+      `(${gz.body.rules?.length || 0} rules, ${gz.body.watching?.length || 0} watched)`);
+    const gzPost = await j('/api/gizmo/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'note', title: 'smoke probe entry', body: 'Written by the smoke test against a temp log path.' }) });
+    ok('v8 POST /api/gizmo/log appends an entry', gzPost.status === 200 && gzPost.body.ok === true && gzPost.body.entry?.title === 'smoke probe entry');
+    const gz2 = await j('/api/gizmo');
+    ok('v8 GET /api/gizmo reflects the appended entry (and the log stays newest-first)',
+      gz2.body.log?.some(e => e.title === 'smoke probe entry') && gz2.body.log.length === gz.body.log.length + 1
+        && gz2.body.log.every((e, i, a) => i === 0 || a[i - 1].ts >= e.ts));
+    const gzBad = await j('/api/gizmo/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: '', body: '' }) });
+    ok('v8 POST /api/gizmo/log rejects an empty entry with 400', gzBad.status === 400);
+    const gzJs8 = fs.readFileSync(path.join(pubDir, 'gizmo.js'), 'utf8');
+    const gzCss8 = fs.readFileSync(path.join(pubDir, 'gizmo.css'), 'utf8');
+    ok('v8 GIZMO button lives in the persistent top bar (with live status dot)',
+      html6.includes('id="gizmoBtn"') && html6.includes('id="gizmoDot"') && html6.indexOf('id="gizmoBtn"') < html6.indexOf('id="alertsBtn"'));
+    ok('v8 Gizmo is its own shell section (side-menu entry + view, page still never scrolls)',
+      html6.includes('data-section="gizmo"') && html6.includes('data-view="gizmo"') && html6.includes('id="view-gizmo"'));
+    ok('v8 dashboard panels all present (hero/curve, positions+orders, watching+rules, decision log)',
+      ['wGizmo', 'gzEquity', 'gzCountdown', 'gzCurve', 'gzPnl', 'gzCash', 'gzDeployed', 'wGizmoPositions', 'gzPositions', 'gzOrders', 'wGizmoWatch', 'gzWatching', 'gzRules', 'wGizmoLog', 'gzLog'].every(id => html6.includes(`id="${id}"`)));
+    ok('v8 gizmo assets are wired (css + js served, js reads /api/gizmo, palette can jump there)',
+      html6.includes('href="gizmo.css"') && html6.includes('src="gizmo.js"') && gzJs8.includes("api('/api/gizmo')") && proJs6.includes("['Gizmo — operator dashboard', 'wGizmo']") && gzCss8.includes('.gizmo-btn') && gzCss8.includes('.gz-dot'));
 
     const alerts = await j('/api/alerts');
     ok('alerts endpoint works', Array.isArray(alerts.body.alerts));

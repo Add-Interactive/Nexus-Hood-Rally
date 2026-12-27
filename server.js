@@ -17,6 +17,7 @@ const orders = require('./server/orders');
 const pro = require('./server/pro');
 const market = require('./server/market');
 const live = require('./server/live');
+const gizmo = require('./server/gizmo');
 
 const app = express();
 app.use(express.json({ limit: '256kb' }));
@@ -30,7 +31,7 @@ const badReq = (msg) => Object.assign(new Error(msg), { status: 400 });
 
 app.get('/api/health', (req, res) => {
   res.json({
-    ok: true, app: 'nexus-hood-rally', version: '7.0.0', time: new Date().toISOString(),
+    ok: true, app: 'nexus-hood-rally', version: '8.0.0', time: new Date().toISOString(),
     paperOnly: true,
     feeds: feeds.feedHealth,
     lastScanTs: agent.getLastScan()?.ts || null,
@@ -411,6 +412,13 @@ app.get('/api/compare', wrap(async (req, res) => {
   if (!req.query.a || !req.query.b) throw badReq('compare requires ?a=SYM&b=SYM');
   res.json(await pro.compareAssets(req.query.a, req.query.b));
 }));
+
+/* ================= v8: Gizmo operator dashboard ================= */
+app.get('/api/gizmo', wrap(async (req, res) => res.json(await gizmo.payload())));
+app.post('/api/gizmo/log', (req, res) => {
+  try { res.json({ ok: true, entry: gizmo.appendEntry(req.body || {}) }); }
+  catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 

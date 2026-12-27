@@ -109,6 +109,19 @@ const priceFn = async (s) => prices.get(s) || null;
     ok('slippage 0.5% applied to buy fill', !!slip.fill && Math.abs(slip.fill.price - 0.1005) < 1e-9, `(${slip.fill?.price})`);
     setSetting('cfg:slippagePct', 0);
 
+    // --- v8: fill reasons name the ACTUAL quote source, not a type guess ---
+    // Regression for the MSI crew's first live trade: a fill priced by a
+    // Coinbase WS quote was logged as "at live CoinGecko price" because the
+    // market-fill string hardcoded CoinGecko/Yahoo by asset type.
+    const srcPrices = new Map([['MON', { price: 0.01, volume24hUsd: null, source: 'Coinbase Exchange (WS)' }]]);
+    const srcFn = async (s) => srcPrices.get(s) || null;
+    const srcFill = await orders.placeOrder({ symbol: 'MON', side: 'buy', type: 'market', amountUsd: 50 }, { priceFn: srcFn });
+    ok('market fill executes from a source-labelled quote', !!srcFill.fill && Math.abs(srcFill.fill.qty - 5000) < 1e-6, `(${srcFill.fill?.qty})`);
+    const srcLog = paper.tradeLog(5).find(t => t.order_id === srcFill.order.id);
+    ok('fill reason names Coinbase when the pricing quote came from Coinbase',
+      !!srcLog && /Coinbase Exchange \(WS\)/.test(srcLog.rationale) && !/CoinGecko price/.test(srcLog.rationale),
+      srcLog ? `(${srcLog.rationale})` : '(no trade row)');
+
     // --- Validation ---
     const rejects = async (input, label) => {
       try { await orders.placeOrder(input, { priceFn }); ok(label, false, '(placed!)'); }

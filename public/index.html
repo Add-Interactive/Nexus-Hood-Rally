@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="pro.css">
 <link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="gizmo.css">
 </head>
 <body>
 <div class="shell" id="appShell">
@@ -19,7 +20,7 @@
       </div>
       <button id="menuCollapseBtn" class="icon-btn sm-collapse" title="Collapse menu to icon rail">«</button>
     </div>
-    <nav class="sm-nav"><button class="sm-item active" data-section="trade"><span class="sm-ico">📈</span><span class="sm-label">Trade</span></button><button class="sm-item" data-section="research"><span class="sm-ico">🔍</span><span class="sm-label">Research</span></button><button class="sm-item" data-section="watch"><span class="sm-ico">👁</span><span class="sm-label">Watch</span></button><button class="sm-item" data-section="markets"><span class="sm-ico">🌐</span><span class="sm-label">Markets</span></button><button class="sm-item" data-section="account"><span class="sm-ico">⚙</span><span class="sm-label">Account</span></button></nav>
+    <nav class="sm-nav"><div class="sm-group-label">Operator</div><button class="sm-item" data-section="gizmo"><span class="sm-ico">⬢</span><span class="sm-label">Gizmo</span></button><div class="sm-group-label">Terminal</div><button class="sm-item active" data-section="trade"><span class="sm-ico">📈</span><span class="sm-label">Trade</span></button><button class="sm-item" data-section="research"><span class="sm-ico">🔍</span><span class="sm-label">Research</span></button><button class="sm-item" data-section="watch"><span class="sm-ico">👁</span><span class="sm-label">Watch</span></button><button class="sm-item" data-section="markets"><span class="sm-ico">🌐</span><span class="sm-label">Markets</span></button><button class="sm-item" data-section="account"><span class="sm-ico">⚙</span><span class="sm-label">Account</span></button></nav>
     <div class="sm-acct">
       <div class="sm-acct-label">Paper equity</div>
       <div class="sm-equity" id="sideEquity">—</div>
@@ -47,13 +48,66 @@
           <div class="balance-value" id="topBalance">—</div>
           <div class="balance-sub" id="topCashLine">—</div>
         </div>
+        <button id="gizmoBtn" class="gizmo-btn" title="Gizmo — the operator dashboard: what Gizmo is doing with this paper book"><span class="gz-dot" id="gizmoDot"></span>⬢ GIZMO</button>
         <button id="alertsBtn" class="icon-btn" title="Alerts">🔔 <span id="alertBadge" class="badge hidden">0</span></button>
         <button id="settingsBtn" class="icon-btn" title="Settings">⚙️</button>
       </div>
     </header>
 
     <main class="view" id="viewRoot">
-<section class="view-panel active" data-view="trade" id="view-trade">
+<section class="view-panel" data-view="gizmo" id="view-gizmo">
+    <div class="tab-panel active" id="gizmoPanel" data-tabpanel>
+      <div class="gz-wrap">
+<section class="widget gz-hero" id="wGizmo">
+    <div class="gz-mandate">
+      <div class="gz-mandate-left">
+        <div class="gz-operator"><span class="gz-avatar">⬢</span><div><div class="gz-title">GIZMO IS RUNNING THIS PAPER BOOK</div><div class="w-sub" id="gzMandateNote">—</div></div></div>
+      </div>
+      <div class="gz-mandate-right">
+        <span class="paper-badge">PAPER ONLY</span>
+        <div class="gz-count" id="gzCountdown">—</div>
+        <div class="w-sub" id="gzCountdownSub">until the Jan 30, 2027 report</div>
+        <div class="gz-progress"><div class="gz-progress-fill" id="gzProgressFill"></div></div>
+      </div>
+    </div>
+    <div class="gz-hero-main">
+      <div class="gz-equity-box">
+        <div class="gz-equity-label">Current equity — started at $1,000.00</div>
+        <div class="gz-equity" id="gzEquity">—</div>
+        <div class="gz-pl" id="gzPnl">—</div>
+        <div class="gz-split">
+          <div class="gz-split-row"><span>Cash</span><b id="gzCash">—</b></div>
+          <div class="gz-split-bar"><div class="gz-split-cash" id="gzSplitCash"></div><div class="gz-split-dep" id="gzSplitDep"></div></div>
+          <div class="gz-split-row"><span>Deployed</span><b id="gzDeployed">—</b></div>
+        </div>
+      </div>
+      <div class="gz-curve-box">
+        <canvas id="gzCurve" height="190"></canvas>
+        <div class="w-sub" id="gzCurveNote">Equity curve builds from live-cycle snapshots.</div>
+      </div>
+    </div>
+  </section>
+        <div class="gz-grid">
+<section class="widget gz-col" id="wGizmoPositions">
+    <div class="w-head"><h2>What I'm Doing Now</h2><span class="w-sub" id="gzPosMeta"></span></div>
+    <div class="gz-scroll" id="gzPositions"></div>
+    <div class="w-head" style="margin-top:12px"><h2>Working Orders</h2><span class="w-sub">live brackets + orders on this book</span></div>
+    <div class="gz-scroll gz-orders" id="gzOrders"></div>
+  </section>
+<section class="widget gz-col" id="wGizmoWatch">
+    <div class="w-head"><h2>Watching</h2><span class="w-sub">Utility Board — top ranked</span></div>
+    <div class="gz-scroll" id="gzWatching"></div>
+    <div class="w-head" style="margin-top:12px"><h2>My Rules</h2><span class="tag">GUARDRAILS</span></div>
+    <div class="gz-rules" id="gzRules"></div>
+  </section>
+<section class="widget gz-col" id="wGizmoLog">
+    <div class="w-head"><h2>Decision Log</h2><span class="w-sub">newest first — the story of this book</span></div>
+    <div class="gz-scroll gz-feed" id="gzLog"></div>
+  </section>
+        </div>
+      </div>
+    </div>
+  </section><section class="view-panel active" data-view="trade" id="view-trade">
     <div class="tabs" role="tablist"><button class="tab-btn active" data-tab="panel-trade-chart" role="tab">Chart + Order Ticket</button><button class="tab-btn" data-tab="panel-trade-positions" role="tab">Positions</button><button class="tab-btn" data-tab="panel-trade-orders" role="tab">Working Orders</button><button class="tab-btn" data-tab="panel-trade-journal" role="tab">Journal & Trade Log</button></div>
     <div class="tab-panel active" id="panel-trade-chart" data-tabpanel>
       <div class="tab-grid tab-grid-trade-chart">
@@ -472,5 +526,6 @@
 <script src="app.js"></script>
 <script src="pro.js"></script>
 <script src="shell.js"></script>
+<script src="gizmo.js"></script>
 </body>
 </html>

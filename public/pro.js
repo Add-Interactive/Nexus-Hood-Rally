@@ -853,6 +853,7 @@ function connectStream() {
 
 /* =============== Command palette + shortcuts + layouts (#96-98) =============== */
 const FEATURE_JUMPS = [
+  ['Gizmo — operator dashboard', 'wGizmo'],
   ['Chart + Order Ticket', 'wChart'], ['Trade panel', 'wTrade'], ['Positions', 'wPositions'], ['Working Orders', 'wOrders'],
   ['Journal & Trade Log', 'wJournal'], ['Trade Log', 'wLog'],
   ['Utility Board (graded picks)', 'wUtility'], ['Meme Spotlight', 'wSpotlight'], ['Screener', 'wScreener'],
