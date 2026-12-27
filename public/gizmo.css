@@ -1,0 +1,126 @@
+/* ================= v8 Gizmo operator dashboard =================
+   Jeff's window into the operator: cinematic, holographic (cyan/teal is
+   Gizmo's palette), big confident numbers — but the same Nexus Hood design
+   language underneath. Shell rules hold: the page never scrolls; panels
+   scroll internally only. */
+:root { --gz-cyan: #22d3ee; --gz-teal: #2dd4bf; --gz-glow: rgba(34, 211, 238, .35); }
+
+/* ---- side-menu operator group ---- */
+.sm-group-label { font-size: 9.5px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase;
+  color: var(--muted); padding: 6px 10px 2px; }
+.sm-group-label:first-child { padding-top: 0; }
+.shell.rail .sm-group-label { display: none; }
+.sm-item[data-section="gizmo"] .sm-ico { color: var(--gz-cyan); text-shadow: 0 0 8px var(--gz-glow); }
+.sm-item[data-section="gizmo"].active { background: rgba(34, 211, 238, .10); border-color: rgba(34, 211, 238, .45); }
+
+/* ---- the GIZMO button in the top bar ---- */
+.gizmo-btn { display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+  background: linear-gradient(180deg, rgba(34,211,238,.16), rgba(45,212,191,.07));
+  border: 1px solid rgba(34, 211, 238, .55); color: #cffafe; border-radius: 9px;
+  padding: 8px 13px; font-size: 13px; font-weight: 900; letter-spacing: 1.2px;
+  box-shadow: 0 0 14px rgba(34, 211, 238, .18), inset 0 0 12px rgba(34, 211, 238, .06); }
+.gizmo-btn:hover { box-shadow: 0 0 22px rgba(34, 211, 238, .35), inset 0 0 12px rgba(34, 211, 238, .10); color: #fff; }
+.gz-dot { width: 9px; height: 9px; border-radius: 50%; background: #5b6470; flex: 0 0 9px; }
+.gz-dot.on { background: var(--gz-teal); box-shadow: 0 0 9px var(--gz-teal); }
+.gz-dot.pulse { animation: gzPulse 2.2s ease-in-out infinite; }
+@keyframes gzPulse { 0%, 100% { box-shadow: 0 0 4px var(--gz-teal); } 50% { box-shadow: 0 0 14px var(--gz-teal); } }
+
+/* ---- dashboard layout (fits the viewport; internal scroll only) ---- */
+.gz-wrap { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; }
+.gz-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 5fr 3.4fr 4fr; gap: 10px; }
+.gz-col { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.gz-scroll { overflow-y: auto; min-height: 0; }
+#gzPositions { flex: 1 1 auto; }
+.gz-orders { flex: 0 1 auto; max-height: 42%; }
+.gz-col .w-head { flex: 0 0 auto; }
+.gz-col h2 { background: linear-gradient(90deg, #e0faff, var(--gz-cyan)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+
+/* ---- hero ---- */
+.gz-hero { flex: 0 0 auto; position: relative; overflow: hidden;
+  background:
+    radial-gradient(640px 240px at 12% -40%, rgba(34, 211, 238, .16), transparent 60%),
+    radial-gradient(520px 220px at 88% -30%, rgba(45, 212, 191, .12), transparent 60%),
+    var(--panel);
+  border-color: rgba(34, 211, 238, .30);
+  box-shadow: 0 0 26px rgba(34, 211, 238, .07), inset 0 0 34px rgba(34, 211, 238, .03); }
+.gz-mandate { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.gz-operator { display: flex; align-items: center; gap: 12px; }
+.gz-avatar { width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+  font-size: 21px; color: #062a33; background: linear-gradient(145deg, var(--gz-cyan), var(--gz-teal));
+  box-shadow: 0 0 18px var(--gz-glow); }
+.gz-title { font-size: 15px; font-weight: 900; letter-spacing: 1.4px; color: #e0faff; }
+.gz-mandate-right { text-align: right; min-width: 230px; }
+.gz-count { font-size: 21px; font-weight: 900; color: var(--gz-cyan); text-shadow: 0 0 12px var(--gz-glow); margin-top: 5px; font-variant-numeric: tabular-nums; }
+.gz-progress { height: 5px; border-radius: 99px; background: var(--panel2); margin-top: 6px; overflow: hidden; }
+.gz-progress-fill { height: 100%; width: 0%; border-radius: 99px; background: linear-gradient(90deg, var(--gz-teal), var(--gz-cyan)); box-shadow: 0 0 8px var(--gz-glow); transition: width 1s ease; }
+.gz-hero-main { display: grid; grid-template-columns: 330px 1fr; gap: 18px; margin-top: 10px; align-items: stretch; }
+.gz-equity-label { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .8px; }
+.gz-equity { font-size: 46px; font-weight: 900; line-height: 1.05; color: #fff; text-shadow: 0 0 22px rgba(34, 211, 238, .25); font-variant-numeric: tabular-nums; }
+.gz-equity.tick-up { animation: gzUp .8s ease; }
+.gz-equity.tick-down { animation: gzDown .8s ease; }
+@keyframes gzUp { 0% { color: var(--gz-teal); text-shadow: 0 0 30px var(--gz-teal); } 100% { } }
+@keyframes gzDown { 0% { color: var(--red); text-shadow: 0 0 30px rgba(255, 80, 0, .6); } 100% { } }
+.gz-pl { font-size: 15px; font-weight: 800; margin: 2px 0 10px; }
+.gz-split-row { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.gz-split-row b { color: var(--text); }
+.gz-split-bar { display: flex; height: 8px; border-radius: 99px; overflow: hidden; background: var(--panel2); margin: 4px 0; }
+.gz-split-cash { background: #5b6470; height: 100%; transition: width .8s ease; }
+.gz-split-dep { background: linear-gradient(90deg, var(--gz-teal), var(--gz-cyan)); height: 100%; transition: width .8s ease; box-shadow: 0 0 8px var(--gz-glow); }
+.gz-curve-box { min-width: 0; display: flex; flex-direction: column; }
+#gzCurve { width: 100%; flex: 1; display: block; }
+
+/* ---- position cards + bracket meter ---- */
+.gz-pos { border: 1px solid rgba(34, 211, 238, .22); border-radius: 12px; padding: 11px 12px; margin-bottom: 10px;
+  background: linear-gradient(180deg, rgba(34, 211, 238, .045), transparent 55%), var(--panel2); }
+.gz-pos-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.gz-pos-sym { font-size: 17px; font-weight: 900; }
+.gz-pos-sym span { font-size: 11px; color: var(--muted); font-weight: 600; }
+.gz-pos-pl { font-size: 15px; font-weight: 900; }
+.gz-pos-nums { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); margin: 5px 0 8px; }
+.gz-pos-nums b { color: var(--text); }
+.gz-meter { position: relative; height: 8px; border-radius: 99px; background: var(--bg); margin: 14px 2px 4px; }
+.gz-meter-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px;
+  background: linear-gradient(90deg, rgba(255,80,0,.55), rgba(245,197,24,.45) 45%, rgba(45,212,191,.65)); }
+.gz-meter-dot { position: absolute; top: 50%; width: 13px; height: 13px; border-radius: 50%; background: #fff;
+  border: 3px solid var(--gz-cyan); transform: translate(-50%, -50%); box-shadow: 0 0 10px var(--gz-glow); }
+.gz-meter-entry { position: absolute; top: -4px; bottom: -4px; width: 2px; background: rgba(255,255,255,.55); }
+.gz-meter-labels { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); }
+.gz-meter-labels .sl { color: #ff8a5c; } .gz-meter-labels .tp { color: var(--gz-teal); }
+.gz-thesis { font-size: 12px; margin-top: 8px; line-height: 1.45; }
+.gz-thesis b { color: var(--gz-cyan); font-size: 10.5px; letter-spacing: .6px; display: block; }
+.gz-thesis.inv b { color: #ff8a5c; }
+.gz-empty { border: 1px dashed var(--border); border-radius: 12px; padding: 14px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+
+/* ---- orders / watching / rules / log ---- */
+.gz-order { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding: 6px 2px; border-bottom: 1px dashed var(--border); }
+.gz-order .w-sub { white-space: nowrap; }
+.gz-watch-row { display: flex; gap: 10px; padding: 8px 2px; border-bottom: 1px dashed var(--border); align-items: flex-start; }
+.gz-grade { flex: 0 0 40px; text-align: center; font-weight: 900; font-size: 13px; border: 1px solid var(--border);
+  border-radius: 8px; padding: 4px 0; background: var(--panel2); }
+.gz-watch-main { min-width: 0; }
+.gz-watch-main .stance { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+.gz-rules { font-size: 12.5px; line-height: 1.5; }
+.gz-rules div { padding: 6px 0 6px 20px; position: relative; border-bottom: 1px dashed var(--border); }
+.gz-rules div::before { content: '▸'; position: absolute; left: 2px; color: var(--gz-cyan); }
+.gz-log-item { position: relative; padding: 9px 0 9px 16px; border-left: 2px solid rgba(34, 211, 238, .25); margin-left: 4px; }
+.gz-log-item::before { content: ''; position: absolute; left: -5px; top: 14px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--gz-cyan); box-shadow: 0 0 8px var(--gz-glow); }
+.gz-log-item h4 { margin: 0 0 3px; font-size: 13px; }
+.gz-log-item p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.gz-kind { font-size: 9px; font-weight: 900; letter-spacing: .8px; text-transform: uppercase; border-radius: 5px;
+  padding: 1.5px 6px; margin-left: 7px; vertical-align: 2px; border: 1px solid var(--border); color: var(--muted); }
+.gz-kind.trade { color: var(--gz-teal); border-color: rgba(45, 212, 191, .5); }
+.gz-kind.mandate { color: #062a33; background: linear-gradient(90deg, var(--gz-cyan), var(--gz-teal)); border: none; }
+.gz-kind.shortlist { color: var(--gold); border-color: rgba(245, 197, 24, .5); }
+.gz-log-when { font-size: 10.5px; color: var(--muted); }
+
+/* smaller windows: columns stack and the grid scrolls internally — the
+   page still never scrolls (same discipline as shell.css). */
+@media (max-width: 1250px) {
+  .gz-grid { grid-template-columns: 1fr; overflow-y: auto; }
+  .gz-col { overflow: visible; }
+  .gz-hero-main { grid-template-columns: 1fr; }
+}
+@media print {
+  .gizmo-btn { display: none !important; }
+}

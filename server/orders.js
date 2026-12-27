@@ -67,16 +67,22 @@ async function dailyLossState() {
 async function quoteVia(priceFn, symbol) {
   const q = await priceFn(symbol);
   if (q == null) return null;
-  if (typeof q === 'number') return { price: q, volume24hUsd: null };
+  if (typeof q === 'number') return { price: q, volume24hUsd: null, source: null };
   return q;
 }
 
 async function livePriceFn(symbol) {
   try {
     const q = await feeds.getQuote(symbol);
-    return { price: q.price, volume24hUsd: q.volume24h != null && q.price ? q.volume24h * q.price : null };
+    return { price: q.price, volume24hUsd: q.volume24h != null && q.price ? q.volume24h * q.price : null, source: q.source || null };
   } catch { return null; }
 }
+
+/* v8: fill reasons name the feed that ACTUALLY priced the fill (quote.source,
+   e.g. 'Coinbase Exchange (WS)') — never a source guessed from the asset
+   type. The old market-fill string hardcoded CoinGecko/Yahoo by type and
+   lied whenever the free-stack priority served a different feed. */
+const via = (q) => (q && q.source ? ` via ${q.source}` : '');
 
 function liquidityFillQty(order, remainingQty, price, volume24hUsd) {
   if (!(volume24hUsd > 0)) return remainingQty;
@@ -243,7 +249,7 @@ async function placeOrder(input, opts = {}) {
   if (type === 'market' || (type === 'bracket' && !limitPrice)) {
     const q = await quoteVia(priceFn, meta.symbol);
     if (!q) throw bad('No live price available for market order');
-    const fill = await attemptFill(order, q.price, `Market fill at live ${meta.type === 'crypto' ? 'CoinGecko' : 'Yahoo'} price.`, q);
+    const fill = await attemptFill(order, q.price, `Market fill at live price${via(q)}.`, q);
     return { order: getOrder(order.id), fill };
   }
   if (type === 'bracket' && limitPrice) {
@@ -303,8 +309,15 @@ async function evaluateOrders(priceFn = livePriceFn) {
     }
     if (order.type === 'market') continue; // market orders fill at placement
     if (order.type === 'bracket' && !order.limit_price && order.status === 'partial') {
-      fill = await attemptFill(order, price, 'Bracket entry remainder filled at live price.', q);
-      if (fill) fills.push(fill);
+      // v8: this branch previously referenced `price`/`q`/`fill` before they
+      // were defined (TDZ crash if a bracket entry ever went partial). It now
+      // fetches its own quote — and names that quote's source like every
+      // other fill path.
+      const bq = await quoteVia(priceFn, order.symbol).catch(() => null);
+      if (bq && bq.price > 0) {
+        const bf = await attemptFill(order, bq.price, `Bracket entry remainder filled at live price${via(bq)}.`, bq);
+        if (bf) fills.push(bf);
+      }
       continue;
     }
     const q = await quoteVia(priceFn, order.symbol).catch(() => null);
@@ -313,10 +326,10 @@ async function evaluateOrders(priceFn = livePriceFn) {
     let fill = null;
     if (order.type === 'limit' || (order.type === 'bracket' && order.limit_price)) {
       const hit = order.side === 'buy' ? price <= order.limit_price : price >= order.limit_price;
-      if (hit) fill = await attemptFill(order, price, `Limit ${order.limit_price} ${order.side === 'buy' ? 'touched' : 'reached'} — live price ${price}.`, q);
+      if (hit) fill = await attemptFill(order, price, `Limit ${order.limit_price} ${order.side === 'buy' ? 'touched' : 'reached'} — live price ${price}${via(q)}.`, q);
     } else if (order.type === 'stop') {
       const hit = order.side === 'sell' ? price <= order.stop_price : price >= order.stop_price;
-      if (hit) fill = await attemptFill(order, price, `Stop ${order.stop_price} triggered — live price ${price}.`, q);
+      if (hit) fill = await attemptFill(order, price, `Stop ${order.stop_price} triggered — live price ${price}${via(q)}.`, q);
     } else if (order.type === 'stop-limit') {
       let cur = order;
       if (order.status !== 'triggered') {
@@ -329,13 +342,13 @@ async function evaluateOrders(priceFn = livePriceFn) {
       }
       if (cur.status === 'triggered') {
         const limitHit = order.side === 'buy' ? price <= order.limit_price : price >= order.limit_price;
-        if (limitHit) fill = await attemptFill(cur, price, `Stop-limit: stop ${order.stop_price} triggered, limit ${order.limit_price} satisfied at ${price}.`, q);
+        if (limitHit) fill = await attemptFill(cur, price, `Stop-limit: stop ${order.stop_price} triggered, limit ${order.limit_price} satisfied at ${price}${via(q)}.`, q);
       }
     } else if (order.type === 'trailing-stop') {
       const peak = Math.max(order.peak_price || price, price);
       if (peak !== order.peak_price) db.prepare('UPDATE orders SET peak_price=?, updated_ts=? WHERE id=?').run(peak, now, order.id);
       const stopPx = peak * (1 - order.trail_pct / 100);
-      if (price <= stopPx) fill = await attemptFill(order, price, `Trailing stop: peaked at ${peak}, trail ${order.trail_pct}% → stop ${stopPx.toFixed(8)}; live price ${price}.`, q);
+      if (price <= stopPx) fill = await attemptFill(order, price, `Trailing stop: peaked at ${peak}, trail ${order.trail_pct}% → stop ${stopPx.toFixed(8)}; live price ${price}${via(q)}.`, q);
     }
     if (fill) fills.push(fill);
   }
